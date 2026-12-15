@@ -1,0 +1,23 @@
+name: Keep the PointX download link current
+on:
+  release:
+    types: [published, released]
+permissions:
+  contents: write
+concurrency: pointx-download-${{ github.event.release.id }}
+jobs:
+  download:
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the versioned Windows executable to PointX.exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -Fxq 'PointX.exe' <<< "$assets"; then exit 0; fi
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "PointX-${TAG#v}.exe" -O PointX.exe
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" PointX.exe
