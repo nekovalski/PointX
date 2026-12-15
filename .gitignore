@@ -1,0 +1,10 @@
+*.exe
+*.mp4
+PointX-*.json
+*-preview.png
+*-test.txt
+*-report.txt
+*-error.txt
+/flow*.js
+/motion.js
+/studio.js

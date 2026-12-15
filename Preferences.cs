@@ -1,0 +1,413 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Interop;
+using System.Collections.Generic;
+
+partial class PointX {
+ static string[] commands={"Добавить точку","Запустить","Остановить","Начать или завершить запись"};
+ static Step NewPoint(bool first){
+  return new Step{Count=settings.Clicks.ToString(),Key=settings.Button,Delay=settings.Delay.ToString(),MaxMs=Math.Max(900,settings.Delay).ToString(),Follow=first&&settings.Follow};
+ }
+ static void RunCaption(bool busy){
+  string key=Hot(busy?2:1);
+  Btn("Run").Content=(busy?"■   Стоп":"▶   Запустить")+(key.Length<=9?"    "+key:"");
+  Btn("Run").ToolTip=key;
+ }
+ static void ReadSettings(){
+  try{
+   var s=json.Deserialize<Settings>(File.ReadAllText(config));
+   if(Array.TrueForAll(s.Keys,k=>k>=1&&k<=11))for(int i=0;i<s.Keys.Length;i++)s.Keys[i]+=111;
+   if(s.Theme>=0&&s.Theme<palette.Length&&s.AccentIndex>=0&&s.AccentIndex<=palette.Length&&s.Keys.Length==4&&new HashSet<int>(s.Keys).Count==4&&Array.TrueForAll(s.Keys,Allowed)
+      &&s.Delay>=1&&s.Delay<=3600000&&s.Wait>=0&&s.Wait<=3600&&s.Loops>=0&&s.Loops<=1000000&&s.Opacity>=35&&s.Opacity<=100
+      &&s.Size>=24&&s.Size<=60&&s.MarkerOpacity>=25&&s.MarkerOpacity<=100&&s.Corner>=0&&s.Corner<=3
+      &&s.Clicks>=1&&s.Clicks<=100000&&s.Button>=0&&s.Button<=2&&s.Speed>=50&&s.Speed<=200
+      &&s.RecordDelay>=1&&s.RecordDelay<=3600000&&s.Limit>=0&&s.Limit<=9999999)settings=s;
+  }catch(Exception){}
+ }
+ static bool Allowed(int code){
+  int vk=code&255;
+  return code>=8&&code<2048&&vk>=8&&vk<255&&vk!=27&&vk!=123&&vk!=91&&vk!=92&&vk!=93&&
+   !(vk>=16&&vk<=18)&&!(vk>=160&&vk<=165)&&vk!=229&&vk!=231&&KeyInterop.KeyFromVirtualKey(vk)!=Key.None;
+ }
+ static string KeyName(int code){
+  int vk=code&255,mods=code>>8;
+  string name=KeyInterop.KeyFromVirtualKey(vk).ToString();
+  if(vk>=48&&vk<=57)name=((char)vk).ToString();
+  if(vk==13)name="Enter";if(vk==8)name="Backspace";if(vk==32)name="Пробел";
+  return ((mods&2)!=0?"Ctrl + ":"")+((mods&1)!=0?"Alt + ":"")+((mods&4)!=0?"Shift + ":"")+name;
+ }
+ static TextBlock Caption(string text,int size=14){
+  return new TextBlock{Text=text,FontSize=size,FontWeight=size>15?FontWeights.SemiBold:FontWeights.Normal,
+   TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Foreground=size<14?ColorOf("#B6B7CC"):Brushes.White,Margin=new Thickness(0,4,0,6)};
+ }
+ static CheckBox Switch(StackPanel panel,string title,bool value){
+  var c=new CheckBox{Content=title,IsChecked=value,Margin=new Thickness(0,8,0,8)};
+  panel.Children.Add(c);return c;
+ }
+ static TextBox NumberField(StackPanel panel,string title,int value){
+  var row=new DockPanel{Margin=new Thickness(0,4,0,4)};panel.Children.Add(row);
+  var field=new TextBox{Width=94,Text=value.ToString(),MaxLength=7};
+  DockPanel.SetDock(field,Dock.Right);row.Children.Add(field);row.Children.Add(Caption(title));return field;
+ }
+ static void MoveSlider(Slider slider,double value,bool animate){
+  double from=slider.Value;
+  value=Math.Max(slider.Minimum,Math.Min(slider.Maximum,value));
+  slider.BeginAnimation(Slider.ValueProperty,null);
+  slider.Value=value;
+  if(!animate||Math.Abs(value-from)<.5)return;
+  var motion=new System.Windows.Media.Animation.DoubleAnimation(from,value,TimeSpan.FromMilliseconds(210)){
+   EasingFunction=new System.Windows.Media.Animation.CubicEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseOut},
+   FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop};
+  slider.BeginAnimation(Slider.ValueProperty,motion);
+ }
+ static int SliderTarget(Slider slider){return (int)Math.Round((double)slider.GetAnimationBaseValue(Slider.ValueProperty));}
+ static Slider RangeControl(StackPanel page,string title,int min,int max,int initial,int reset,string unit,Action<int> change){
+  var header=new DockPanel{Margin=new Thickness(0,2,0,0)};
+  var value=new TextBlock{FontWeight=FontWeights.SemiBold,FontSize=13,HorizontalAlignment=HorizontalAlignment.Center};
+  var badge=new Border{Child=value,CornerRadius=new CornerRadius(8),Width=70,Padding=new Thickness(0,3,0,3)};
+  badge.SetResourceReference(Border.BackgroundProperty,"Selection");DockPanel.SetDock(badge,Dock.Right);
+  header.Children.Add(badge);header.Children.Add(Caption(title,14));page.Children.Add(header);
+  var slider=new Slider{Style=(Style)w.Resources["PointXSlider"],Minimum=min,Maximum=max,SmallChange=1,LargeChange=10,Value=initial,IsSnapToTickEnabled=false};
+  System.Windows.Automation.AutomationProperties.SetName(slider,title);
+  slider.ToolTip="Стрелки — шаг 1"+unit+". Двойной щелчок — вернуть "+reset+unit+".";
+  Action display=()=>{value.Text=Math.Round(slider.Value)+unit;change(SliderTarget(slider));};
+  slider.ValueChanged+=delegate{display();};display();
+  double offset=0,anchor=0;bool dragging=false;
+  Func<double,double> position=x=>min+(max-min)*(x-13-offset)/Math.Max(1,slider.ActualWidth-26);
+  slider.PreviewMouseLeftButtonDown+=(sender,e)=>{
+   e.Handled=true;slider.Focus();
+   anchor=e.GetPosition(slider).X;
+   if(e.ClickCount==2){MoveSlider(slider,reset,true);display();return;}
+   double center=13+(slider.ActualWidth-26)*(slider.Value-min)/(max-min);
+   offset=Math.Abs(anchor-center)<=10?anchor-center:0;
+   dragging=slider.CaptureMouse();
+   if(offset==0){MoveSlider(slider,Math.Round(position(anchor)),true);display();}
+  };
+  slider.PreviewMouseMove+=(sender,e)=>{
+   if(!dragging||e.LeftButton!=MouseButtonState.Pressed)return;
+   double x=e.GetPosition(slider).X;
+   if(Math.Abs(x-anchor)<1)return;
+   anchor=x;MoveSlider(slider,position(x),false);e.Handled=true;
+  };
+  slider.PreviewMouseLeftButtonUp+=(sender,e)=>{
+   if(!dragging)return;
+   slider.ReleaseMouseCapture();dragging=false;e.Handled=true;
+  };
+  slider.LostMouseCapture+=delegate{dragging=false;};
+  slider.PreviewKeyDown+=delegate{MoveSlider(slider,Math.Round(slider.Value),false);};
+  page.Children.Add(slider);return slider;
+ }
+ static void Choices(StackPanel page,string[] options,int selected,Action<int> change){
+  var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=options.Length};page.Children.Add(row);
+  Action paint=()=>{for(int j=0;j<options.Length;j++)((Button)row.Children[j]).SetResourceReference(Button.BackgroundProperty,j==selected?"Accent":"Neutral");};
+  for(int j=0;j<options.Length;j++){int k=j;var b=ActionButton(options[j],()=>{selected=k;change(k);paint();});b.Padding=new Thickness(4,10,4,10);row.Children.Add(b);}paint();
+ }
+ static void Preferences(){
+  ready=false;Unbind();
+  var draft=json.Deserialize<Settings>(json.Serialize(settings));
+  var d=PanelWindow("PointX   /   Настройки",Math.Min(880,(int)SystemParameters.WorkArea.Width-16));
+  d.Owner=w;d.MaxHeight=SystemParameters.WorkArea.Height-20;
+  d.SizeToContent=SizeToContent.Manual;d.Height=Math.Min(620,d.MaxHeight);
+  d.WindowStyle=WindowStyle.None;d.SetResourceReference(Window.BackgroundProperty,"Back");
+  System.Windows.Shell.WindowChrome.SetWindowChrome(d,new System.Windows.Shell.WindowChrome{
+   CaptionHeight=46,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0),
+   CornerRadius=new CornerRadius(14),UseAeroCaptionButtons=false});
+  var outer=new DockPanel();d.Content=outer;
+  var bar=new DockPanel{Height=46,Background=ColorOf("#26000000")};
+  DockPanel.SetDock(bar,Dock.Top);outer.Children.Add(bar);
+  var close=new Button{Content="\uE8BB",Tag="close",ToolTip="Закрыть",Style=(Style)w.Resources["FrameButton"],Margin=new Thickness(0,0,8,0)};
+  close.Click+=delegate{d.Close();};DockPanel.SetDock(close,Dock.Right);bar.Children.Add(close);
+  var mark=new System.Windows.Shapes.Ellipse{Width=9,Height=9,Fill=(Brush)w.Resources["Accent"],Margin=new Thickness(24,0,10,0)};
+  mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");bar.Children.Add(mark);bar.Children.Add(Caption("PointX   /   Настройки",15));
+  var footer=new DockPanel{Margin=new Thickness(22,10,18,14)};DockPanel.SetDock(footer,Dock.Bottom);outer.Children.Add(footer);
+  var menu=new StackPanel{Width=206,Margin=new Thickness(15,18,12,0)};
+  DockPanel.SetDock(menu,Dock.Left);outer.Children.Add(menu);
+  var card=new Border{Margin=new Thickness(0,16,20,0),CornerRadius=new CornerRadius(16),Background=(Brush)w.Resources["Surface"],Padding=new Thickness(22,12,12,12)};
+  card.SetResourceReference(Border.BackgroundProperty,"Surface");outer.Children.Add(card);
+  var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Padding=new Thickness(0,0,10,0)};
+  card.Child=scroll;
+  var left=new StackPanel();var right=new StackPanel();var control=new StackPanel();
+  var record=new StackPanel();var look=new StackPanel();var panel=new StackPanel();
+  var system=new StackPanel();
+  var pages=new[]{left,control,right,record,look,panel,system};
+  string[] titles={"Горячие клавиши","Запуск и остановка","Новые маршруты","Запись мыши","Оформление","Панель и маркеры","Система"};
+  string[] icons={"\uE765","\uE768","\uE707","\uE7C8","\uE790","\uE8A7","\uE770"};
+  var nav=new List<Button>();
+  var message=Caption("Изменения вступят в силу после применения.",13);
+  Action<int> show=i=>{
+   scroll.Content=pages[i];scroll.ScrollToTop();
+   for(int k=0;k<nav.Count;k++)if(k==i)nav[k].SetResourceReference(Button.BackgroundProperty,"Selection");else nav[k].Background=Brushes.Transparent;
+   Animate(pages[i]);
+  };
+  for(int n=0;n<titles.Length;n++){
+   int idx=n;
+   var b=ActionButton("",()=>show(idx));b.Padding=new Thickness(6,13,6,13);
+   var line=new StackPanel{Orientation=Orientation.Horizontal,Width=176};
+   line.Children.Add(new TextBlock{Text=icons[n],Width=28,FontFamily=new FontFamily("Segoe MDL2 Assets"),VerticalAlignment=VerticalAlignment.Center});
+   line.Children.Add(new TextBlock{Text=titles[n]});b.Content=line;
+   nav.Add(b);menu.Children.Add(b);
+  }
+  show(0);
+  left.Children.Add(Caption("Горячие клавиши",21));
+  left.Children.Add(Caption("Нажмите кнопку справа, затем клавишу или сочетание с Ctrl, Alt, Shift. Esc отменяет назначение.",13));
+  var buttons=new List<Button>();
+  int active=-1;
+  var note=Caption("",13);note.MinHeight=40;
+  Action<int> listen=i=>{
+   active=i;
+   for(int j=0;j<buttons.Count;j++){
+    var btn=buttons[j];
+    btn.Content=i==j?"Нажмите клавишу…":KeyName(draft.Keys[j]);
+    btn.SetResourceReference(Button.BackgroundProperty,i==j?"Accent":"Selection");
+    btn.ToolTip="Изменить • "+commands[j];
+    if(i==j)Animate(btn);
+   }
+   note.Foreground=ColorOf("#C9C6DE");
+   note.Text=i<0?"Клавиши работают во всех приложениях. Для букв лучше использовать сочетания.":"Ожидание ввода   •   Esc для отмены";
+  };
+  Action<string> warn=msg=>{message.Foreground=Brushes.LightPink;message.Text=msg;scroll.ScrollToTop();};
+  foreach(var item in nav)item.Click+=delegate{listen(-1);message.Text="Изменения вступят в силу после применения.";message.Foreground=ColorOf("#B6B7CC");};
+  Action<int> assign=code=>{
+   if(active<0)return;
+   if(!Allowed(code)){warn("Эта клавиша недоступна. Выберите другую.");return;}
+   int other=Array.IndexOf(draft.Keys,code);
+   if(other>=0&&other!=active){warn(KeyName(code)+" уже назначена на «"+commands[other]+"». Выберите другую.");return;}
+   draft.Keys[active]=code;listen(-1);
+  };
+  for(int j=0;j<4;j++){
+   int index=j;
+   var row=new DockPanel{Margin=new Thickness(0,3,0,3)};left.Children.Add(row);
+   var key=ActionButton("",()=>listen(active==index?-1:index));key.Width=202;key.Padding=new Thickness(4,12,4,12);
+   key.FontWeight=FontWeights.SemiBold;key.FontSize=13;
+   buttons.Add(key);DockPanel.SetDock(key,Dock.Right);row.Children.Add(key);row.Children.Add(Caption(commands[j]));
+  }
+  left.Children.Add(note);
+  var reset=ActionButton("Вернуть F7, F8, F9 и F6",()=>{draft.Keys=new Settings().Keys;listen(-1);});
+  reset.HorizontalAlignment=HorizontalAlignment.Left;left.Children.Add(reset);
+  listen(-1);
+  control.Children.Add(Caption("Запуск и остановка",21));
+  control.Children.Add(Caption("Ограничение действует на весь запуск, включая все точки и циклы. Ноль отключает лимит.",13));
+  var limit=NumberField(control,"Лимит кликов за запуск",draft.Limit);
+  var toggle=Switch(control,"Повторное нажатие «Запустить» останавливает клики",draft.Toggle);
+  right.Children.Add(Caption("Новые маршруты",21));
+  right.Children.Add(Caption("Эти значения не меняют открытый маршрут.",13));
+  var delay=NumberField(right,"Интервал точек, мс",draft.Delay);
+  var wait=NumberField(right,"Старт через, с",draft.Wait);
+  var loops=NumberField(right,"Циклы (0 — без конца)",draft.Loops);
+  var follow=Switch(right,"Сразу следовать за курсором",draft.Follow);
+  var clicks=NumberField(right,"Кликов в новой точке",draft.Clicks);
+  right.Children.Add(Caption("Кнопка мыши по умолчанию",15));
+  Choices(right,names,draft.Button,i=>draft.Button=i);
+  record.Children.Add(Caption("Запись мыши",21));
+  record.Children.Add(Caption("Левая кнопка записывается всегда. Выберите дополнительные кнопки.",13));
+  var recRight=Switch(record,"Правая кнопка",draft.RecordRight);
+  var recMiddle=Switch(record,"Средняя кнопка",draft.RecordMiddle);
+  record.Children.Add(Caption("Паузы между кликами",18));
+  var timing=Switch(record,"Сохранять реальные паузы",draft.KeepTiming);
+  var recDelay=NumberField(record,"Базовая пауза, мс",draft.RecordDelay);
+  record.Children.Add(Caption("При записи реальных пауз базовая пауза применяется только к последней точке. Иначе она задаётся для всех кликов.",13));
+  look.Children.Add(Caption("Оформление",21));
+  look.Children.Add(Caption("Выберите тему для предпросмотра. «Отмена» вернёт прежнее оформление.",13));
+  var themes=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};look.Children.Add(themes);
+  var accents=new System.Windows.Controls.Primitives.UniformGrid{Columns=16,Margin=new Thickness(0,0,0,6)};
+  var checks=new List<TextBlock>();
+  var accentTitle=Caption("",15);
+  Action paint=()=>{
+   for(int j=0;j<checks.Count;j++)checks[j].Text=draft.Theme==j?"✓":"";
+   for(int j=0;j<accents.Children.Count;j++)((Button)accents.Children[j]).Content=j==draft.AccentIndex?"✓":j==0?"А":"";
+   accentTitle.Text="Акцент   ·   "+(draft.AccentIndex==0?"По теме":palette[draft.AccentIndex-1][0]);
+  };
+  Action preview=()=>{ApplyPalette(draft);paint();};
+  for(int i=0;i<palette.Length;i++){
+   int idx=i;var colors=palette[i];
+   var b=ActionButton("",()=>{draft.Theme=idx;preview();});
+   b.Background=new LinearGradientBrush(Tone(colors[4]),Tone(colors[2]),0);
+   b.Margin=new Thickness(3);b.Padding=new Thickness(6,7,6,7);
+   var row=new DockPanel{Width=150};
+   var dot=new System.Windows.Shapes.Ellipse{Width=16,Height=16,Fill=ColorOf(colors[1]),Stroke=ColorOf("#70FFFFFF"),Margin=new Thickness(0,0,9,0)};
+   row.Children.Add(dot);
+   var tick=new TextBlock{Width=16,FontWeight=FontWeights.Bold};DockPanel.SetDock(tick,Dock.Right);row.Children.Add(tick);checks.Add(tick);
+   row.Children.Add(new TextBlock{Text=colors[0],FontSize=13});b.Content=row;b.ToolTip=colors[0];
+   System.Windows.Automation.AutomationProperties.SetName(b,colors[0]);themes.Children.Add(b);
+  }
+  look.Children.Add(accentTitle);look.Children.Add(accents);
+  for(int i=0;i<=palette.Length;i++){
+   int idx=i;var b=ActionButton("",()=>{draft.AccentIndex=idx;preview();});
+   b.ToolTip=i==0?"Автоматически по теме":palette[i-1][0];b.Margin=new Thickness(2);b.Padding=new Thickness(0);b.Height=28;
+   b.FontWeight=FontWeights.Bold;
+   if(i>0)b.Background=ColorOf(palette[i-1][1]);else b.SetResourceReference(Button.BackgroundProperty,"Neutral");
+   System.Windows.Automation.AutomationProperties.SetName(b,"Акцент • "+b.ToolTip);
+   accents.Children.Add(b);
+  }
+  paint();
+  var gradient=Switch(look,"Градиентный фон",draft.Gradient);
+  gradient.Margin=new Thickness(0,4,0,4);gradient.Click+=delegate{draft.Gradient=gradient.IsChecked==true;preview();};
+  var effects=new StackPanel{Orientation=Orientation.Horizontal};
+  look.Children.Add(effects);
+  var motion=Switch(effects,"Анимация окон",draft.Motion);
+  var smooth=Switch(effects,"Плавные тумблеры",draft.SmoothSwitches);
+  smooth.Margin=new Thickness(25,4,0,4);
+  motion.Margin=new Thickness(0,4,0,4);
+  var speed=RangeControl(look,"Скорость переходов",50,200,draft.Speed,100," %",v=>draft.Speed=v);
+  panel.Children.Add(Caption("Мини-панель",21));
+  var top=Switch(panel,"Поверх остальных окон",draft.MiniTop);
+  var opacity=RangeControl(panel,"Непрозрачность мини-панели",35,100,draft.Opacity,100," %",v=>draft.Opacity=v);
+  panel.Children.Add(Caption("Начальное положение",15));
+  Choices(panel,new[]{"↖  Слева","↗  Справа","↙  Слева","↘  Справа"},draft.Corner,i=>draft.Corner=i);
+  panel.Children.Add(Caption("Маркеры точек",18));
+  var diameter=RangeControl(panel,"Диаметр",24,60,draft.Size,32," px",v=>draft.Size=v);
+  var markerAlpha=RangeControl(panel,"Непрозрачность",25,100,draft.MarkerOpacity,100," %",v=>draft.MarkerOpacity=v);
+  d.PreviewKeyDown+=(sender,e)=>{
+   if(active<0){if(e.Key==Key.Escape){e.Handled=true;d.Close();}return;}
+   e.Handled=true;if(e.IsRepeat)return;
+   Key k=e.Key==Key.System?e.SystemKey:e.Key;
+   if(k==Key.Escape){listen(-1);return;}
+   if(k==Key.LeftCtrl||k==Key.RightCtrl||k==Key.LeftShift||k==Key.RightShift||k==Key.LeftAlt||k==Key.RightAlt)return;
+   if((Keyboard.Modifiers&ModifierKeys.Windows)!=0){warn("Сочетания с Win зарезервированы системой.");return;}
+   assign(KeyInterop.VirtualKeyFromKey(k)|((int)Keyboard.Modifiers<<8));
+  };
+  d.Deactivated+=delegate{if(active>=0)listen(-1);};
+  d.PreviewMouseDown+=(sender,e)=>{
+   if(active>=0&&!buttons[active].IsMouseOver){listen(-1);}
+  };
+  system.Children.Add(Caption("Система",21));
+  var startup=Switch(system,"Запускать PointX при входе в Windows",StartupOn());
+  system.Children.Add(Caption("Программа откроется без запуска кликов. По умолчанию выключено.",13));
+  var autoMin=Switch(system,"Сворачивать при обычном запуске кликов",draft.MinimizeOnPlay);
+  system.Children.Add(Caption("При запуске по часам окно всегда остаётся в текущем состоянии.",13));
+  var traySwitch=Switch(system,"Сворачивать в трей по крестику",draft.Tray);
+  system.Children.Add(Caption("Кнопка «−» всегда сворачивает окно на панель задач. Если настройка включена, «×» скрывает окно в трее. Для полного выхода выберите «Выйти» в меню значка.",13));
+  var save=ActionButton("Применить",delegate{
+   if(active>=0){warn("Завершите назначение или нажмите Esc.");return;}
+   try{
+    draft.RecordRight=recRight.IsChecked==true;draft.RecordMiddle=recMiddle.IsChecked==true;
+    draft.KeepTiming=timing.IsChecked==true;draft.MiniTop=top.IsChecked==true;
+    draft.Limit=Num(limit.Text,0,9999999,"Лимит");
+    draft.Clicks=Num(clicks.Text,1,100000,"Кликов в точке");
+    draft.RecordDelay=Num(recDelay.Text,1,3600000,"Базовая пауза");
+    draft.Delay=Num(delay.Text,1,3600000,"Интервал");
+    draft.Loops=Num(loops.Text,0,1000000,"Циклы");
+    draft.Wait=Num(wait.Text,0,3600,"Старт");
+    draft.Toggle=toggle.IsChecked==true;draft.Follow=follow.IsChecked==true;
+    draft.Speed=SliderTarget(speed);draft.Size=SliderTarget(diameter);draft.MarkerOpacity=SliderTarget(markerAlpha);
+    draft.SmoothSwitches=smooth.IsChecked==true;draft.Motion=motion.IsChecked==true;draft.Opacity=SliderTarget(opacity);
+    for(int i=0;i<4;i++){
+     if(!RegisterHotKey(handle,7+i,(uint)(0x4000|(draft.Keys[i]>>8)),(uint)(draft.Keys[i]&255))){
+      show(0);listen(i);warn(KeyName(draft.Keys[i])+" занята в Windows. Нажмите другую клавишу или Esc.");return;
+     }
+    }
+    draft.Tray=traySwitch.IsChecked==true;draft.MinimizeOnPlay=autoMin.IsChecked==true;
+    Directory.CreateDirectory(folder);
+    string temp=config+"."+Guid.NewGuid().ToString("N")+".tmp";
+    File.WriteAllText(temp,json.Serialize(draft));
+    bool previous=StartupOn();
+    bool change=!testing&&previous!=(startup.IsChecked==true);
+    if(change)SetStartup(!previous);
+    try{if(File.Exists(config))File.Replace(temp,config,null);else File.Move(temp,config);}
+    catch{if(change)SetStartup(previous);throw;}
+    settings=draft;d.Close();
+   }catch(Exception ex){warn(ex.Message);}
+   finally{Unbind();}
+  });
+  save.SetResourceReference(Button.BackgroundProperty,"Accent");DockPanel.SetDock(save,Dock.Right);footer.Children.Add(save);
+  var cancel=ActionButton("Отмена",()=>d.Close());DockPanel.SetDock(cancel,Dock.Right);footer.Children.Add(cancel);
+  footer.Children.Add(message);
+  d.Loaded+=delegate{
+   Animate(outer);
+   if(prefsTesting)d.Dispatcher.BeginInvoke(new Action(async delegate{
+    try{
+     Action<Key> press=k=>{
+      var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(d),Environment.TickCount,k){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+      d.RaiseEvent(e);
+     };
+     buttons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     press(Key.F9);if(active!=1||draft.Keys[1]!=119)Environment.Exit(51);
+     press(Key.Escape);if(active!=-1)Environment.Exit(52);
+     listen(1);press(Key.F5);if(active!=-1||draft.Keys[1]!=116)Environment.Exit(53);
+     listen(0);assign(0x24B);if(KeyName(draft.Keys[0])!="Ctrl + K")Environment.Exit(54);
+     reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     if(draft.Keys[0]!=118||draft.Keys[1]!=119)Environment.Exit(55);
+     for(int pass=0;pass<2;pass++)for(int j=1;j<nav.Count;j++){nav[j].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));outer.UpdateLayout();foreach(var child in pages[j].Children){var cb=child as CheckBox;if(cb!=null)VerifySwitch(cb);}if(scroll.Content!=pages[j]||pages[j].ActualHeight<100)Environment.Exit(64);}
+     show(4);outer.UpdateLayout();VerifySwitch(smooth);VerifySwitch(motion);
+     ((Button)themes.Children[9]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     ((Button)accents.Children[12]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     if(draft.Theme!=9||draft.AccentIndex!=12||((SolidColorBrush)w.Resources["Accent"]).Color!=Tone(palette[11][1]))Environment.Exit(78);
+     ((Button)accents.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     ((Button)themes.Children[3]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     outer.UpdateLayout();
+     int width=(int)outer.ActualWidth,height=(int)outer.ActualHeight;
+     var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+     var bg=new DrawingVisual();using(var dc=bg.RenderOpen()){dc.DrawRectangle(d.Background,null,new Rect(0,0,width,height));}bmp.Render(bg);bmp.Render(outer);
+     var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+     using(var stream=File.Create("Appearance-preview.png"))encoder.Save(stream);
+     show(5);outer.UpdateLayout();
+     MoveSlider(opacity,76,true);MoveSlider(diameter,46,true);MoveSlider(markerAlpha,59,true);
+     await System.Threading.Tasks.Task.Delay(100);
+     if(opacity.Value<=76||opacity.Value>=100||diameter.Value<=32||diameter.Value>=46||markerAlpha.Value<=59||markerAlpha.Value>=100)Environment.Exit(86);
+     await System.Threading.Tasks.Task.Delay(200);outer.UpdateLayout();
+     var panelImage=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+     panelImage.Render(bg);panelImage.Render(outer);
+     var output=new System.Windows.Media.Imaging.PngBitmapEncoder();output.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(panelImage));
+     using(var stream=File.Create("Sliders-preview.png"))output.Save(stream);
+     show(4);outer.UpdateLayout();
+     MoveSlider(speed,137.4,false);if(draft.Speed!=137)Environment.Exit(81);
+     MoveSlider(speed,220,false);if(draft.Speed!=200)Environment.Exit(82);
+     MoveSlider(speed,30,false);if(draft.Speed!=50)Environment.Exit(83);
+     MoveSlider(speed,180,true);
+     await System.Threading.Tasks.Task.Delay(90);
+     if(speed.Value<=50||speed.Value>=180)Environment.Exit(84);
+     await System.Threading.Tasks.Task.Delay(200);
+     if(speed.Value!=180)Environment.Exit(85);
+     MoveSlider(speed,115,true);
+     if(outer.ActualWidth<500||themes.ActualHeight<100||(d.Height>=620&&scroll.ScrollableHeight>0))Environment.Exit(56);
+     folder=Path.Combine(Path.GetTempPath(),"PointX-"+Guid.NewGuid().ToString("N"));
+     config=Path.Combine(folder,"settings.json");
+     draft.Tray=traySwitch.IsChecked==true;draft.MinimizeOnPlay=autoMin.IsChecked==true;
+    Directory.CreateDirectory(folder);
+     File.WriteAllText(config,"{}");
+     draft.Keys=new[]{0x67C,0x67D,0x67E,0x67F};
+     wait.Text="2";toggle.IsChecked=true;limit.Text="72";recDelay.Text="321";
+     save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+     if(d.IsVisible){File.WriteAllText("prefs-debug.txt",note.Text);File.Delete(config);Directory.Delete(folder);Environment.Exit(58);}
+     settings=new Settings();ReadSettings();
+     if(settings.Opacity!=76||settings.MarkerOpacity!=59||settings.Speed!=115||settings.Theme!=3||settings.Limit!=72||settings.Size!=46||settings.RecordDelay!=321||!settings.Toggle||settings.Wait!=2||settings.Keys[1]!=0x67D)Environment.Exit(59);
+     File.Delete(config);Directory.Delete(folder);
+    }catch(Exception){Environment.Exit(57);}
+   }));
+  };
+  try{d.ShowDialog();}finally{Bind();Theme();Draw();SyncTray();}
+ }
+ static bool prefsTesting;
+ static void PrefsTest(Application app){
+  testing=prefsTesting=true;
+  w.ShowInTaskbar=false;w.Opacity=0;w.ShowActivated=false;
+  w.Loaded+=delegate{w.Dispatcher.BeginInvoke(new Action(()=>{Preferences();app.Shutdown(0);}));};
+  app.Run(w);
+ }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
