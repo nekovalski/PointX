@@ -38,9 +38,9 @@ partial class PointX {
  }
  static void UpdateStats(){
   UpdateTrayMenu();
-  var text=Duration(allMs+activeTime.ElapsedMilliseconds)+"     •     Кликов  "+allClicks.ToString("N0");
+  var text=Duration(allMs+activeTime.ElapsedMilliseconds)+L("     •     Кликов  ")+allClicks.ToString("N0");
   Find<TextBlock>("Stats").Text=text;
-  SetTrayTip(runningAt.HasValue?"PointX  •  Старт "+runningAt.Value.ToString("dd.MM HH:mm:ss"):"PointX  •  "+text.Substring(0,Math.Min(48,text.Length)));
+  SetTrayTip(runningAt.HasValue?L("PointX  •  Старт ")+runningAt.Value.ToString("dd.MM HH:mm:ss"):"PointX  •  "+text.Substring(0,Math.Min(48,text.Length)));
  }
  // Only the UI thread reads the counters. A single writer coalesces queued snapshots.
  static readonly object statsLock=new object();
@@ -62,7 +62,7 @@ partial class PointX {
    }
    try{Directory.CreateDirectory(folder);AtomicWrite(statsPath,snapshot);}
    catch(Exception e){
-    string message="Статистика не сохранена. "+e.Message;
+    string message=L("Статистика не сохранена. ")+e.Message;
     if(!closing)w.Dispatcher.BeginInvoke(new Action(()=>Say(message)));
    }
   }
@@ -81,7 +81,7 @@ partial class PointX {
   Btn("Lab").Click+=delegate{OpenLab();};
   Btn("ResetStats").Click+=delegate{
    ready=false;
-   if(Notice("Сбросить статистику?","Время работы и количество кликов обнулятся. Отменить сброс не получится.",true)){
+   if(Notice(L("Сбросить статистику?"),L("Время работы и количество кликов обнулятся. Отменить сброс не получится."),true)){
     allMs=allClicks=0;SaveStats();UpdateStats();
    }
    ready=Btn("Run").IsEnabled;
@@ -106,33 +106,33 @@ partial class PointX {
  static int clockLoops;
  static int dialogTest=-1;
  static string ClockMode(){
-  return oneClick?"Один клик":clockLoops==0?"Повтор без лимита циклов":"Маршрут • циклов "+clockLoops;
+  return oneClick?L("Один клик"):clockLoops==0?L("Повтор без лимита циклов"):L("Маршрут • циклов ")+clockLoops;
  }
  static string clockText="20:31:00";
  static int seconds;
  static DateTime NextTime(string value,DateTime now){
   DateTime parsed;
   if(!DateTime.TryParseExact(value.Trim(),new[]{"H:mm","H:mm:ss"},CultureInfo.InvariantCulture,DateTimeStyles.None,out parsed))
-   throw new Exception("Введите время в формате ЧЧ:ММ или ЧЧ:ММ:СС");
+   throw new Exception(L("Введите время в формате ЧЧ:ММ или ЧЧ:ММ:СС"));
   var when=now.Date+parsed.TimeOfDay;
   return now<when.AddSeconds(1)?when:when.AddDays(1);
  }
  static async Task WaitClock(DateTime when,CancellationToken token,PrecisionTimer timer){
   while(true){
    var delta=when-DateTime.Now;
-   if(delta.TotalSeconds < -2)throw new Exception("Время запуска пропущено. Клики отменены.");
+   if(delta.TotalSeconds < -2)throw new Exception(L("Время запуска пропущено. Клики отменены."));
    if(delta.Ticks<=0)return;
    var left=Duration((long)Math.Ceiling(delta.TotalSeconds)*1000);
-   Say("До старта "+left+"   •   "+when.ToString("dd.MM HH:mm:ss")+"   •   "+Hot(2)+" отменить");
+   Say(L("До старта ")+left+"   •   "+when.ToString("dd.MM HH:mm:ss")+"   •   "+Hot(2)+L(" отменить"));
    Btn("Timing").Content="◷  "+left;
    await timer.Pause((int)Math.Max(1,Math.Min(500,delta.TotalMilliseconds)),token);
   }
  }
  static void TimingLabel(){
-  Btn("Timing").ToolTip=scheduled?ClockMode()+" в "+clockText+"   •   "+(Shortcut(1)==""?"«Запустить»":Hot(1))+" для ожидания":"Автоостановка и запуск по часам";
-  Btn("Timing").Content=scheduled?"◷  "+clockText:seconds>0?"◷  "+Duration(seconds*1000L):"◷   Таймер";
+  Btn("Timing").ToolTip=scheduled?ClockMode()+L(" в ")+clockText+"   •   "+(Shortcut(1)==""?L("«Запустить»"):Hot(1))+L(" для ожидания"):L("Автоостановка и запуск по часам");
+  Btn("Timing").Content=scheduled?"◷  "+clockText:seconds>0?"◷  "+Duration(seconds*1000L):L("◷   Таймер");
   Box("Wait").IsEnabled=!scheduled;Box("Loops").IsEnabled=!scheduled;
-  Box("Loops").ToolTip=scheduled?"Циклы запуска по часам задаются в таймере":null;
+  Box("Loops").ToolTip=scheduled?L("Циклы запуска по часам задаются в таймере"):null;
   if(job==null&&ready)RunCaption(false);
  }
  static Window Popup(string title,int width,out StackPanel body,Window owner=null){
@@ -147,16 +147,16 @@ partial class PointX {
   wrap.Children.Add(scroll);FitPopup(d,scroll);return d;
  }
  static void TimingDialog(){
-  ready=false;StackPanel body;var d=Popup("Таймер и расписание",485,out body);
-  var duration=NumberField(body,"Автоостановка через, с",seconds);
-  body.Children.Add(Caption("0 — без таймера. Отсчёт начинается с первого нажатия и действует на весь маршрут.",13));
-  var use=Switch(body,"Запустить по местному времени",scheduled);
+  ready=false;StackPanel body;var d=Popup(L("Таймер и расписание"),485,out body);
+  var duration=NumberField(body,L("Автоостановка через, с"),seconds);
+  body.Children.Add(Caption(L("0 — без таймера. Отсчёт начинается с первого нажатия и действует на весь маршрут."),13));
+  var use=Switch(body,L("Запустить по местному времени"),scheduled);
   var group=new StackPanel();body.Children.Add(group);
   var clock=new TextBox{Text=clockText,MaxLength=8,FontSize=21,HorizontalContentAlignment=HorizontalAlignment.Center};group.Children.Add(clock);
-  var single=Switch(group,"Только один клик в выбранной точке",oneClick);
+  var single=Switch(group,L("Только один клик в выбранной точке"),oneClick);
   int mainLoops;
   if(!int.TryParse(Box("Loops").Text,out mainLoops)||mainLoops<0||mainLoops>1000000)mainLoops=1;
-  var repeat=NumberField(group,"Циклы по часам (0 — без конца)",scheduled?clockLoops:mainLoops);
+  var repeat=NumberField(group,L("Циклы по часам (0 — без конца)"),scheduled?clockLoops:mainLoops);
   var summary=Caption("",13);group.Children.Add(summary);
   var info=Caption("",13);body.Children.Add(info);
   DateTime? preview=planned;
@@ -164,28 +164,28 @@ partial class PointX {
    group.IsEnabled=use.IsChecked==true;group.Opacity=group.IsEnabled?1:.45;
    duration.IsEnabled=!group.IsEnabled||single.IsChecked!=true;
    repeat.IsEnabled=single.IsChecked!=true;
-   summary.Text=single.IsChecked==true?"Один клик в выбранной точке, затем остановка.":repeat.Text.Trim()=="0"?"Маршрут повторяется до остановки, таймера или лимита кликов.":"Маршрут пройдёт указанное число циклов. Интервал и число кликов берутся из точек.";
-   try{preview=group.IsEnabled?(DateTime?)NextTime(clock.Text,DateTime.Now):null;info.Text=group.IsEnabled?"Ближайший запуск   "+preview.Value.ToString("dd.MM.yyyy   HH:mm:ss"):"Используется обычная задержка старта.";}
+   summary.Text=single.IsChecked==true?L("Один клик в выбранной точке, затем остановка."):repeat.Text.Trim()=="0"?L("Маршрут повторяется до остановки, таймера или лимита кликов."):L("Маршрут пройдёт указанное число циклов. Интервал и число кликов берутся из точек.");
+   try{preview=group.IsEnabled?(DateTime?)NextTime(clock.Text,DateTime.Now):null;info.Text=group.IsEnabled?L("Ближайший запуск   ")+preview.Value.ToString("dd.MM.yyyy   HH:mm:ss"):L("Используется обычная задержка старта.");}
    catch(Exception e){info.Text=e.Message;}
   };
   use.Checked+=delegate{update();};use.Unchecked+=delegate{update();};
   single.Checked+=delegate{update();};single.Unchecked+=delegate{update();};
   repeat.TextChanged+=delegate{update();};clock.TextChanged+=delegate{update();};update();
-  body.Children.Add(Caption("После применения нажмите «Запустить»"+(Shortcut(1)==""?"":" или "+Hot(1))+". Время задаёт начало работы. Кликайте вне окна PointX. Отмена — "+Hot(2)+".",13));
-  var apply=ActionButton("Применить",delegate{
+  body.Children.Add(Caption(L("После применения нажмите «Запустить»")+(Shortcut(1)==""?"":L(" или ")+Hot(1))+L(". Время задаёт начало работы. Кликайте вне окна PointX. Отмена — ")+Hot(2)+".",13));
+  var apply=ActionButton(L("Применить"),delegate{
    try{
     bool timed=use.IsChecked==true;
     if(timed)preview=NextTime(clock.Text,DateTime.Now);
     int cycles=clockLoops;
     if(timed){
-     if(single.IsChecked!=true)cycles=Num(repeat.Text,0,1000000,"Циклы по часам");
+     if(single.IsChecked!=true)cycles=Num(repeat.Text,0,1000000,L("Циклы по часам"));
      else{
       int existing;
       if(int.TryParse(repeat.Text,out existing)&&existing>=0&&existing<=1000000)cycles=existing;
       else if(!scheduled)cycles=mainLoops;
      }
     }
-    if(!timed||single.IsChecked!=true)seconds=Num(duration.Text,0,86400,"Автоостановка");
+    if(!timed||single.IsChecked!=true)seconds=Num(duration.Text,0,86400,L("Автоостановка"));
     clockLoops=cycles;
     planned=timed?preview:null;scheduled=timed;oneClick=single.IsChecked==true;if(timed)clockText=clock.Text.Trim();
     d.Close();
@@ -193,7 +193,7 @@ partial class PointX {
   });apply.Background=(Brush)w.Resources["Accent"];body.Children.Add(apply);
   if(extraTest)d.Loaded+=delegate{d.Dispatcher.BeginInvoke(new Action(()=>{VerifySwitch(use);VerifySwitch(single);use.IsChecked=true;clock.Text="20:31";if(dialogTest>=0){single.IsChecked=dialogTest==0;if(dialogTest==2)repeat.Text="3";}apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}));};
   d.ShowDialog();ready=Btn("Run").IsEnabled;TimingLabel();
-  if(scheduled)Say(ClockMode()+" в "+clockText+"   •   Нажмите "+(Shortcut(1)==""?"«Запустить»":Hot(1))+" для ожидания");
+  if(scheduled)Say(ClockMode()+L(" в ")+clockText+L("   •   Нажмите ")+(Shortcut(1)==""?L("«Запустить»"):Hot(1))+L(" для ожидания"));
  }
  static Window lab;
  static Border pad;
@@ -202,22 +202,22 @@ partial class PointX {
  static int hits;
  static Stopwatch labTime=new Stopwatch();
  static void OpenLab(){
-  if(!ready){Say("Для теста настройте доступную клавишу остановки.");return;}
-  StackPanel body;lab=Popup("Тестовая площадка",570,out body);
-  body.Children.Add(Caption("Точка "+(list.SelectedIndex+1)+"   •   "+names[current.Key]+" кнопка   •   "+current.Delay+" мс   •   удержание "+current.Hold+" мс",15));
-  body.Children.Add(Caption("Старт проверяет выбранную точку на этой мишени в течение 5 секунд. Положение курсора изменится. Можно также нажимать вручную. Тест не меняет общую статистику.",13));
-  hits=0;labTime.Reset();labHits=Caption("Нажмите здесь",24);labHits.HorizontalAlignment=HorizontalAlignment.Center;labHits.TextAlignment=TextAlignment.Center;
+  if(!ready){Say(L("Для теста настройте доступную клавишу остановки."));return;}
+  StackPanel body;lab=Popup(L("Тестовая площадка"),570,out body);
+  body.Children.Add(Caption(L("Точка ")+(list.SelectedIndex+1)+"   •   "+names[current.Key]+L(" кнопка   •   ")+current.Delay+L(" мс   •   удержание ")+current.Hold+L(" мс"),15));
+  body.Children.Add(Caption(L("Старт проверяет выбранную точку на этой мишени в течение 5 секунд. Положение курсора изменится. Можно также нажимать вручную. Тест не меняет общую статистику."),13));
+  hits=0;labTime.Reset();labHits=Caption(L("Нажмите здесь"),24);labHits.HorizontalAlignment=HorizontalAlignment.Center;labHits.TextAlignment=TextAlignment.Center;
   pad=new Border{Child=labHits,Height=176,Background=(Brush)w.Resources["Selection"],CornerRadius=new CornerRadius(14),Margin=new Thickness(0,10,0,10)};
   pad.MouseDown+=(o,e)=>{
    if(!labTime.IsRunning)labTime.Start();
-   hits++;labHits.Text=hits+"  •  "+e.ChangedButton.ToString().Replace("Left","Левая").Replace("Middle","Средняя").Replace("Right","Правая");
-   if(job!=null)labInfo.Text="Получено "+hits+"   •   "+labTime.Elapsed.TotalSeconds.ToString("F1")+" из 5 с";
+   hits++;labHits.Text=hits+"  •  "+e.ChangedButton.ToString().Replace("Left",L("Левая")).Replace("Middle",L("Средняя")).Replace("Right",L("Правая"));
+   if(job!=null)labInfo.Text=L("Получено ")+hits+"   •   "+labTime.Elapsed.TotalSeconds.ToString("F1")+L(" из 5 с");
    pad.Background=(Brush)w.Resources["Accent"];e.Handled=true;
   };
   pad.MouseUp+=(o,e)=>{pad.Background=(Brush)w.Resources["Selection"];e.Handled=true;};
   body.Children.Add(pad);
-  labInfo=Caption("Ожидание запуска",13);body.Children.Add(labInfo);
-  labRun=ActionButton("▶   Проверить   "+Shortcut(1),Start);labRun.Background=(Brush)w.Resources["Accent"];body.Children.Add(labRun);
+  labInfo=Caption(L("Ожидание запуска"),13);body.Children.Add(labInfo);
+  labRun=ActionButton(L("▶   Проверить   ")+Shortcut(1),Start);labRun.Background=(Brush)w.Resources["Accent"];body.Children.Add(labRun);
   lab.Closing+=(o,e)=>{if(!closing&&job!=null){e.Cancel=true;Stop();}};
   lab.Deactivated+=delegate{if(job!=null)Stop();};
   if(extraTest)lab.Loaded+=async delegate{
@@ -234,7 +234,7 @@ partial class PointX {
  static XY LabPoint(){
   var pt=pad.PointToScreen(new Point(pad.ActualWidth/2,pad.ActualHeight/2));
   var q=new XY{x=(int)pt.X,y=(int)pt.Y};
-  if(!lab.IsActive||WindowFromPoint(q)!=new WindowInteropHelper(lab).Handle)throw new Exception("Тест остановлен. Мишень перекрыта.");
+  if(!lab.IsActive||WindowFromPoint(q)!=new WindowInteropHelper(lab).Handle)throw new Exception(L("Тест остановлен. Мишень перекрыта."));
   return q;
  }
 }

@@ -15,7 +15,7 @@ partial class PointX {
  static void RememberProfile(){savedRoute=RouteSnapshot();}
  static bool CanReplaceProfile(){
   if(!w.IsLoaded||testing||(!scheduled&&savedRoute==RouteSnapshot()))return true;
-  return Notice("Открыть другой профиль?","Несохранённые изменения и расписание будут потеряны. Чтобы вернуться к текущему маршруту, нажмите «Отмена».",false,"Открыть");
+  return Notice(L("Открыть другой профиль?"),L("Несохранённые изменения и расписание будут потеряны. Чтобы вернуться к текущему маршруту, нажмите «Отмена»."),false,L("Открыть"));
  }
  static string ProfilePipe(){
   return "PointX.Profile."+System.Diagnostics.Process.GetCurrentProcess().SessionId+"."+WindowsIdentity.GetCurrent().User.Value;
@@ -68,7 +68,7 @@ partial class PointX {
   if(closing)return;
   foreach(Window child in w.OwnedWindows)if(child.IsVisible){child.Activate();return;}
   if(job!=null||recording||overlay!=null||lab!=null||noticeOpen||profileDialog||!w.IsEnabled){
-   Say("Профиль не открыт. Завершите текущее действие и откройте файл ещё раз.");
+   Say(L("Профиль не открыт. Завершите текущее действие и откройте файл ещё раз."));
    return;
   }
   bool previous=ready;ready=false;profileDialog=true;

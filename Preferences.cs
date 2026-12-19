@@ -14,7 +14,7 @@ partial class PointX {
  }
  static void RunCaption(bool busy){
   string key=Shortcut(busy?2:1);
-  Btn("Run").Content=(busy?"■   Стоп":"▶   Запустить")+(key.Length>0&&key.Length<=9?"    "+key:"");
+  Btn("Run").Content=(busy?L("■   Стоп"):L("▶   Запустить"))+(key.Length>0&&key.Length<=9?"    "+key:"");
   Btn("Run").ToolTip=key;
  }
  static void ReadSettings(){
@@ -37,7 +37,7 @@ partial class PointX {
   int vk=code&255,mods=code>>8;
   string name=KeyInterop.KeyFromVirtualKey(vk).ToString();
   if(vk>=48&&vk<=57)name=((char)vk).ToString();
-  if(vk==13)name="Enter";if(vk==8)name="Backspace";if(vk==32)name="Пробел";
+  if(vk==13)name="Enter";if(vk==8)name="Backspace";if(vk==32)name=L("Пробел");
   return ((mods&2)!=0?"Ctrl + ":"")+((mods&1)!=0?"Alt + ":"")+((mods&4)!=0?"Shift + ":"")+name;
  }
  static TextBlock Caption(string text,int size=14){
@@ -73,7 +73,7 @@ partial class PointX {
   header.Children.Add(badge);header.Children.Add(Caption(title,14));page.Children.Add(header);
   var slider=new Slider{Style=(Style)w.Resources["PointXSlider"],Minimum=min,Maximum=max,SmallChange=1,LargeChange=10,Value=initial,IsSnapToTickEnabled=false};
   System.Windows.Automation.AutomationProperties.SetName(slider,title);
-  slider.ToolTip="Стрелки — шаг 1"+unit+". Двойной щелчок — вернуть "+reset+unit+".";
+  slider.ToolTip=L("Стрелки — шаг 1")+unit+L(". Двойной щелчок — вернуть ")+reset+unit+".";
   Action display=()=>{value.Text=Math.Round(slider.Value)+unit;change(SliderTarget(slider));};
   slider.ValueChanged+=delegate{display();};display();
   double offset=0,anchor=0;bool dragging=false;
@@ -101,15 +101,15 @@ partial class PointX {
   slider.PreviewKeyDown+=delegate{MoveSlider(slider,Math.Round(slider.Value),false);};
   page.Children.Add(slider);return slider;
  }
- static void Choices(StackPanel page,string[] options,int selected,Action<int> change){
+ static Panel Choices(StackPanel page,string[] options,int selected,Action<int> change){
   var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=options.Length};page.Children.Add(row);
   Action paint=()=>{for(int j=0;j<options.Length;j++)((Button)row.Children[j]).SetResourceReference(Button.BackgroundProperty,j==selected?"Accent":"Neutral");};
-  for(int j=0;j<options.Length;j++){int k=j;var b=ActionButton(options[j],()=>{selected=k;change(k);paint();});b.Padding=new Thickness(4,10,4,10);row.Children.Add(b);}paint();
+  for(int j=0;j<options.Length;j++){int k=j;var b=ActionButton(options[j],()=>{selected=k;change(k);paint();});b.Padding=new Thickness(4,10,4,10);row.Children.Add(b);}paint();return row;
  }
  static void Preferences(){
   ready=false;Unbind();
   var draft=json.Deserialize<Settings>(json.Serialize(settings));
-  var d=PanelWindow("PointX   /   Настройки",Math.Min(880,(int)SystemParameters.WorkArea.Width-16));
+  var d=PanelWindow(L("PointX   /   Настройки"),Math.Min(880,(int)SystemParameters.WorkArea.Width-16));
   d.Owner=w;d.MaxHeight=SystemParameters.WorkArea.Height-20;
   d.SizeToContent=SizeToContent.Manual;d.Height=Math.Min(620,d.MaxHeight);
   d.WindowStyle=WindowStyle.None;d.SetResourceReference(Window.BackgroundProperty,"Back");
@@ -127,10 +127,10 @@ partial class PointX {
   TrackArea(d,fit);
   var bar=new DockPanel{Height=46,Background=ColorOf("#26000000")};
   DockPanel.SetDock(bar,Dock.Top);outer.Children.Add(bar);
-  var close=new Button{Content="\uE8BB",Tag="close",ToolTip="Закрыть",Style=(Style)w.Resources["FrameButton"],Margin=new Thickness(0,0,8,0)};
+  var close=new Button{Content="\uE8BB",Tag="close",ToolTip=L("Закрыть"),Style=(Style)w.Resources["FrameButton"],Margin=new Thickness(0,0,8,0)};
   close.Click+=delegate{d.Close();};DockPanel.SetDock(close,Dock.Right);bar.Children.Add(close);
   var mark=new System.Windows.Shapes.Ellipse{Width=9,Height=9,Fill=(Brush)w.Resources["Accent"],Margin=new Thickness(24,0,10,0)};
-  mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");bar.Children.Add(mark);bar.Children.Add(Caption("PointX   /   Настройки",15));
+  mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");bar.Children.Add(mark);bar.Children.Add(Caption(L("PointX   /   Настройки"),15));
   var footer=new DockPanel{Margin=new Thickness(22,10,18,14)};DockPanel.SetDock(footer,Dock.Bottom);outer.Children.Add(footer);
   var menu=new StackPanel{Width=206,Margin=new Thickness(15,18,12,0)};
   DockPanel.SetDock(menu,Dock.Left);outer.Children.Add(menu);
@@ -142,10 +142,10 @@ partial class PointX {
   var record=new StackPanel();var look=new StackPanel();var panel=new StackPanel();
   var system=new StackPanel();
   var pages=new[]{left,control,right,record,look,panel,system};
-  string[] titles={"Горячие клавиши","Запуск и остановка","Новые маршруты","Запись мыши","Оформление","Панель и маркеры","Система"};
+  string[] titles={L("Горячие клавиши"),L("Запуск и остановка"),L("Новые маршруты"),L("Запись мыши"),L("Оформление"),L("Панель и маркеры"),L("Система")+" / Language"};
   string[] icons={"\uE765","\uE768","\uE707","\uE7C8","\uE790","\uE8A7","\uE770"};
   var nav=new List<Button>();
-  var message=Caption("Изменения вступят в силу после применения.",13);
+  var message=Caption(L("Изменения вступят в силу после применения."),13);
   Action<int> show=i=>{
    scroll.Content=pages[i];scroll.ScrollToTop();
    for(int k=0;k<nav.Count;k++)if(k==i)nav[k].SetResourceReference(Button.BackgroundProperty,"Selection");else nav[k].Background=Brushes.Transparent;
@@ -160,8 +160,8 @@ partial class PointX {
    nav.Add(b);menu.Children.Add(b);
   }
   show(0);
-  left.Children.Add(Caption("Горячие клавиши",21));
-  left.Children.Add(Caption("Нажмите кнопку справа, затем клавишу или сочетание с Ctrl, Alt, Shift. Esc отменяет назначение.",13));
+  left.Children.Add(Caption(L("Горячие клавиши"),21));
+  left.Children.Add(Caption(L("Нажмите кнопку справа, затем клавишу или сочетание с Ctrl, Alt, Shift. Esc отменяет назначение."),13));
   var buttons=new List<Button>();
   int active=-1;
   var note=Caption("",13);note.MinHeight=40;
@@ -169,21 +169,21 @@ partial class PointX {
    active=i;
    for(int j=0;j<buttons.Count;j++){
     var btn=buttons[j];
-    btn.Content=i==j?"Нажмите клавишу…":KeyName(draft.Keys[j]);
+    btn.Content=i==j?L("Нажмите клавишу…"):KeyName(draft.Keys[j]);
     btn.SetResourceReference(Button.BackgroundProperty,i==j?"Accent":"Selection");
-    btn.ToolTip="Изменить • "+commands[j];
+    btn.ToolTip=L("Изменить • ")+L(commands[j]);
     if(i==j)Animate(btn);
    }
    note.Foreground=ColorOf("#C9C6DE");
-   note.Text=i<0?"Клавиши работают во всех приложениях. Для букв лучше использовать сочетания.":"Ожидание ввода   •   Esc для отмены";
+   note.Text=i<0?L("Клавиши работают во всех приложениях. Для букв лучше использовать сочетания."):L("Ожидание ввода   •   Esc для отмены");
   };
   Action<string> warn=msg=>{message.Foreground=Brushes.LightPink;message.Text=msg;scroll.ScrollToTop();};
-  foreach(var item in nav)item.Click+=delegate{listen(-1);message.Text="Изменения вступят в силу после применения.";message.Foreground=ColorOf("#B6B7CC");};
+  foreach(var item in nav)item.Click+=delegate{listen(-1);message.Text=L("Изменения вступят в силу после применения.");message.Foreground=ColorOf("#B6B7CC");};
   Action<int> assign=code=>{
    if(active<0)return;
-   if(!Allowed(code)){warn("Эта клавиша недоступна. Выберите другую.");return;}
+   if(!Allowed(code)){warn(L("Эта клавиша недоступна. Выберите другую."));return;}
    int other=Array.IndexOf(draft.Keys,code);
-   if(other>=0&&other!=active){warn(KeyName(code)+" уже назначена на «"+commands[other]+"». Выберите другую.");return;}
+   if(other>=0&&other!=active){warn(KeyName(code)+L(" уже назначена на «")+L(commands[other])+L("». Выберите другую."));return;}
    draft.Keys[active]=code;listen(-1);
   };
   for(int j=0;j<4;j++){
@@ -191,43 +191,43 @@ partial class PointX {
    var row=new DockPanel{Margin=new Thickness(0,3,0,3)};left.Children.Add(row);
    var key=ActionButton("",()=>listen(active==index?-1:index));key.Width=202;key.Padding=new Thickness(4,12,4,12);
    key.FontWeight=FontWeights.SemiBold;key.FontSize=13;
-   buttons.Add(key);DockPanel.SetDock(key,Dock.Right);row.Children.Add(key);row.Children.Add(Caption(commands[j]));
+   buttons.Add(key);DockPanel.SetDock(key,Dock.Right);row.Children.Add(key);row.Children.Add(Caption(L(commands[j])));
   }
   left.Children.Add(note);
-  var reset=ActionButton("Вернуть F7, F8, F9 и F6",()=>{draft.Keys=new Settings().Keys;listen(-1);});
+  var reset=ActionButton(L("Вернуть F7, F8, F9 и F6"),()=>{draft.Keys=new Settings().Keys;listen(-1);});
   reset.HorizontalAlignment=HorizontalAlignment.Left;left.Children.Add(reset);
   listen(-1);
-  control.Children.Add(Caption("Запуск и остановка",21));
-  control.Children.Add(Caption("Ограничение действует на весь запуск, включая все точки и циклы. Ноль отключает лимит.",13));
-  var limit=NumberField(control,"Лимит кликов за запуск",draft.Limit);
-  var toggle=Switch(control,"Повторное нажатие «Запустить» останавливает клики",draft.Toggle);
-  right.Children.Add(Caption("Новые маршруты",21));
-  right.Children.Add(Caption("Эти значения не меняют открытый маршрут.",13));
-  var delay=NumberField(right,"Интервал точек, мс",draft.Delay);
-  var wait=NumberField(right,"Старт через, с",draft.Wait);
-  var loops=NumberField(right,"Циклы (0 — без конца)",draft.Loops);
-  var follow=Switch(right,"Сразу следовать за курсором",draft.Follow);
-  var clicks=NumberField(right,"Кликов в новой точке",draft.Clicks);
-  right.Children.Add(Caption("Кнопка мыши по умолчанию",15));
+  control.Children.Add(Caption(L("Запуск и остановка"),21));
+  control.Children.Add(Caption(L("Ограничение действует на весь запуск, включая все точки и циклы. Ноль отключает лимит."),13));
+  var limit=NumberField(control,L("Лимит кликов за запуск"),draft.Limit);
+  var toggle=Switch(control,L("Повторное нажатие «Запустить» останавливает клики"),draft.Toggle);
+  right.Children.Add(Caption(L("Новые маршруты"),21));
+  right.Children.Add(Caption(L("Эти значения не меняют открытый маршрут."),13));
+  var delay=NumberField(right,L("Интервал точек, мс"),draft.Delay);
+  var wait=NumberField(right,L("Старт через, с"),draft.Wait);
+  var loops=NumberField(right,L("Циклы (0 — без конца)"),draft.Loops);
+  var follow=Switch(right,L("Сразу следовать за курсором"),draft.Follow);
+  var clicks=NumberField(right,L("Кликов в новой точке"),draft.Clicks);
+  right.Children.Add(Caption(L("Кнопка мыши по умолчанию"),15));
   Choices(right,names,draft.Button,i=>draft.Button=i);
-  record.Children.Add(Caption("Запись мыши",21));
-  record.Children.Add(Caption("Левая кнопка записывается всегда. Выберите дополнительные кнопки.",13));
-  var recRight=Switch(record,"Правая кнопка",draft.RecordRight);
-  var recMiddle=Switch(record,"Средняя кнопка",draft.RecordMiddle);
-  record.Children.Add(Caption("Паузы между кликами",18));
-  var timing=Switch(record,"Сохранять реальные паузы",draft.KeepTiming);
-  var recDelay=NumberField(record,"Базовая пауза, мс",draft.RecordDelay);
-  record.Children.Add(Caption("При записи реальных пауз базовая пауза применяется только к последней точке. Иначе она задаётся для всех кликов.",13));
-  look.Children.Add(Caption("Оформление",21));
-  look.Children.Add(Caption("Выберите тему для предпросмотра. «Отмена» вернёт прежнее оформление.",13));
+  record.Children.Add(Caption(L("Запись мыши"),21));
+  record.Children.Add(Caption(L("Левая кнопка записывается всегда. Выберите дополнительные кнопки."),13));
+  var recRight=Switch(record,L("Правая кнопка"),draft.RecordRight);
+  var recMiddle=Switch(record,L("Средняя кнопка"),draft.RecordMiddle);
+  record.Children.Add(Caption(L("Паузы между кликами"),18));
+  var timing=Switch(record,L("Сохранять реальные паузы"),draft.KeepTiming);
+  var recDelay=NumberField(record,L("Базовая пауза, мс"),draft.RecordDelay);
+  record.Children.Add(Caption(L("При записи реальных пауз базовая пауза применяется только к последней точке. Иначе она задаётся для всех кликов."),13));
+  look.Children.Add(Caption(L("Оформление"),21));
+  look.Children.Add(Caption(L("Выберите тему для предпросмотра. «Отмена» вернёт прежнее оформление."),13));
   var themes=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};look.Children.Add(themes);
   var accents=new System.Windows.Controls.Primitives.UniformGrid{Columns=16,Margin=new Thickness(0,0,0,6)};
   var checks=new List<TextBlock>();
   var accentTitle=Caption("",15);
   Action paint=()=>{
    for(int j=0;j<checks.Count;j++)checks[j].Text=draft.Theme==j?"✓":"";
-   for(int j=0;j<accents.Children.Count;j++)((Button)accents.Children[j]).Content=j==draft.AccentIndex?"✓":j==0?"А":"";
-   accentTitle.Text="Акцент   ·   "+(draft.AccentIndex==0?"По теме":palette[draft.AccentIndex-1][0]);
+   for(int j=0;j<accents.Children.Count;j++)((Button)accents.Children[j]).Content=j==draft.AccentIndex?"✓":j==0?L("А"):"";
+   accentTitle.Text=L("Акцент   ·   ")+(draft.AccentIndex==0?L("По теме"):L(palette[draft.AccentIndex-1][0]));
   };
   Action preview=()=>{ApplyPalette(draft);paint();};
   for(int i=0;i<palette.Length;i++){
@@ -239,87 +239,90 @@ partial class PointX {
    var dot=new System.Windows.Shapes.Ellipse{Width=16,Height=16,Fill=ColorOf(colors[1]),Stroke=ColorOf("#70FFFFFF"),Margin=new Thickness(0,0,9,0)};
    row.Children.Add(dot);
    var tick=new TextBlock{Width=16,FontWeight=FontWeights.Bold};DockPanel.SetDock(tick,Dock.Right);row.Children.Add(tick);checks.Add(tick);
-   row.Children.Add(new TextBlock{Text=colors[0],FontSize=13});b.Content=row;b.ToolTip=colors[0];
-   System.Windows.Automation.AutomationProperties.SetName(b,colors[0]);themes.Children.Add(b);
+   row.Children.Add(new TextBlock{Text=L(colors[0]),FontSize=13});b.Content=row;b.ToolTip=L(colors[0]);
+   System.Windows.Automation.AutomationProperties.SetName(b,L(colors[0]));themes.Children.Add(b);
   }
   look.Children.Add(accentTitle);look.Children.Add(accents);
   for(int i=0;i<=palette.Length;i++){
    int idx=i;var b=ActionButton("",()=>{draft.AccentIndex=idx;preview();});
-   b.ToolTip=i==0?"Автоматически по теме":palette[i-1][0];b.Margin=new Thickness(2);b.Padding=new Thickness(0);b.Height=28;
+   b.ToolTip=i==0?L("Автоматически по теме"):L(palette[i-1][0]);b.Margin=new Thickness(2);b.Padding=new Thickness(0);b.Height=28;
    b.FontWeight=FontWeights.Bold;
    if(i>0)b.Background=ColorOf(palette[i-1][1]);else b.SetResourceReference(Button.BackgroundProperty,"Neutral");
-   System.Windows.Automation.AutomationProperties.SetName(b,"Акцент • "+b.ToolTip);
+   System.Windows.Automation.AutomationProperties.SetName(b,L("Акцент • ")+b.ToolTip);
    accents.Children.Add(b);
   }
   paint();
-  var gradient=Switch(look,"Градиентный фон",draft.Gradient);
+  var gradient=Switch(look,L("Градиентный фон"),draft.Gradient);
   gradient.Margin=new Thickness(0,4,0,4);RoutedEventHandler gradientChanged=delegate{draft.Gradient=gradient.IsChecked==true;preview();};
   gradient.Checked+=gradientChanged;gradient.Unchecked+=gradientChanged;
   var effects=new StackPanel{Orientation=Orientation.Horizontal};
   look.Children.Add(effects);
-  var motion=Switch(effects,"Анимация окон",draft.Motion);
-  var smooth=Switch(effects,"Плавные тумблеры",draft.SmoothSwitches);
+  var motion=Switch(effects,L("Анимация окон"),draft.Motion);
+  var smooth=Switch(effects,L("Плавные тумблеры"),draft.SmoothSwitches);
   smooth.Margin=new Thickness(25,4,0,4);
   motion.Margin=new Thickness(0,4,0,4);
-  var speed=RangeControl(look,"Скорость переходов",50,200,draft.Speed,100," %",v=>draft.Speed=v);
-  panel.Children.Add(Caption("Мини-панель",21));
-  var top=Switch(panel,"Поверх остальных окон",draft.MiniTop);
-  var opacity=RangeControl(panel,"Непрозрачность мини-панели",35,100,draft.Opacity,100," %",v=>draft.Opacity=v);
-  panel.Children.Add(Caption("Начальное положение",15));
-  Choices(panel,new[]{"↖  Слева","↗  Справа","↙  Слева","↘  Справа"},draft.Corner,i=>draft.Corner=i);
-  panel.Children.Add(Caption("Маркеры точек",18));
-  var diameter=RangeControl(panel,"Диаметр",24,60,draft.Size,32," px",v=>draft.Size=v);
-  var markerAlpha=RangeControl(panel,"Непрозрачность",25,100,draft.MarkerOpacity,100," %",v=>draft.MarkerOpacity=v);
+  var speed=RangeControl(look,L("Скорость переходов"),50,200,draft.Speed,100," %",v=>draft.Speed=v);
+  panel.Children.Add(Caption(L("Мини-панель"),21));
+  var top=Switch(panel,L("Поверх остальных окон"),draft.MiniTop);
+  var opacity=RangeControl(panel,L("Непрозрачность мини-панели"),35,100,draft.Opacity,100," %",v=>draft.Opacity=v);
+  panel.Children.Add(Caption(L("Начальное положение"),15));
+  Choices(panel,new[]{L("↖  Слева"),L("↗  Справа"),L("↙  Слева"),L("↘  Справа")},draft.Corner,i=>draft.Corner=i);
+  panel.Children.Add(Caption(L("Маркеры точек"),18));
+  var diameter=RangeControl(panel,L("Диаметр"),24,60,draft.Size,32," px",v=>draft.Size=v);
+  var markerAlpha=RangeControl(panel,L("Непрозрачность"),25,100,draft.MarkerOpacity,100," %",v=>draft.MarkerOpacity=v);
   d.PreviewKeyDown+=(sender,e)=>{
    if(active<0){if(e.Key==Key.Escape){e.Handled=true;d.Close();}return;}
    e.Handled=true;if(e.IsRepeat)return;
    Key k=e.Key==Key.System?e.SystemKey:e.Key;
    if(k==Key.Escape){listen(-1);return;}
    if(k==Key.LeftCtrl||k==Key.RightCtrl||k==Key.LeftShift||k==Key.RightShift||k==Key.LeftAlt||k==Key.RightAlt)return;
-   if((Keyboard.Modifiers&ModifierKeys.Windows)!=0){warn("Сочетания с Win зарезервированы системой.");return;}
+   if((Keyboard.Modifiers&ModifierKeys.Windows)!=0){warn(L("Сочетания с Win зарезервированы системой."));return;}
    assign(KeyInterop.VirtualKeyFromKey(k)|((int)Keyboard.Modifiers<<8));
   };
   d.Deactivated+=delegate{if(active>=0)listen(-1);};
   d.PreviewMouseDown+=(sender,e)=>{
    if(active>=0&&!buttons[active].IsMouseOver){listen(-1);}
   };
-  system.Children.Add(Caption("Система",21));
+  system.Children.Add(Caption(L("Система"),21));
+  system.Children.Add(Caption("Язык / Language",15));
+  Button applyLanguage=null;
+  var languages=Choices(system,new[]{"Русский","English"},draft.English?1:0,i=>{draft.English=i==1;applyLanguage.Content=draft.English?"Apply":"Применить";});
   string original=null;
   bool canRead=true;
   try{original=ReadStartup();}catch(Exception){canRead=false;}
-  var startup=Switch(system,"Запускать PointX при входе в Windows",original!=null);
+  var startup=Switch(system,L("Запускать PointX при входе в Windows"),original!=null);
   startup.IsEnabled=canRead;
   CheckBox moveStartup=null;
-  if(!canRead)system.Children.Add(Caption("Не удалось прочитать параметры автозапуска Windows.",13));
+  if(!canRead)system.Children.Add(Caption(L("Не удалось прочитать параметры автозапуска Windows."),13));
   if(original!=null&&!String.Equals(original,StartupCommand(),StringComparison.OrdinalIgnoreCase)){
-   system.Children.Add(Caption("Для автозапуска выбрана другая копия. Путь к файлу\n"+(StartupPath(original)??original),13));
-   moveStartup=Switch(system,"Перенести автозапуск на эту копию",false);
+   system.Children.Add(Caption(L("Для автозапуска выбрана другая копия. Путь к файлу\n")+(StartupPath(original)??original),13));
+   moveStartup=Switch(system,L("Перенести автозапуск на эту копию"),false);
    startup.Unchecked+=delegate{moveStartup.IsEnabled=false;};
    startup.Checked+=delegate{moveStartup.IsEnabled=true;};
   }
-  system.Children.Add(Caption("Программа откроется без запуска кликов. По умолчанию выключено.",13));
-  var autoMin=Switch(system,"Сворачивать при обычном запуске кликов",draft.MinimizeOnPlay);
-  system.Children.Add(Caption("При запуске по часам окно всегда остаётся в текущем состоянии.",13));
-  var traySwitch=Switch(system,"Сворачивать в трей по крестику",draft.Tray);
-  system.Children.Add(Caption("Кнопка «−» всегда сворачивает окно на панель задач. Если настройка включена, «×» скрывает окно в трее. Для полного выхода выберите «Выйти» в меню значка.",13));
-  var save=ActionButton("Применить",delegate{
-   if(active>=0){warn("Завершите назначение или нажмите Esc.");return;}
+  system.Children.Add(Caption(L("Программа откроется без запуска кликов. По умолчанию выключено."),13));
+  var autoMin=Switch(system,L("Сворачивать при обычном запуске кликов"),draft.MinimizeOnPlay);
+  system.Children.Add(Caption(L("При запуске по часам окно всегда остаётся в текущем состоянии."),13));
+  var traySwitch=Switch(system,L("Сворачивать в трей по крестику"),draft.Tray);
+  system.Children.Add(Caption(L("Кнопка «−» всегда сворачивает окно на панель задач. Если настройка включена, «×» скрывает окно в трее. Для полного выхода выберите «Выйти» в меню значка."),13));
+  var save=ActionButton(L("Применить"),delegate{
+   if(active>=0){warn(L("Завершите назначение или нажмите Esc."));return;}
    try{
     draft.RecordRight=recRight.IsChecked==true;draft.RecordMiddle=recMiddle.IsChecked==true;
     draft.KeepTiming=timing.IsChecked==true;draft.MiniTop=top.IsChecked==true;
-    draft.Limit=Num(limit.Text,0,9999999,"Лимит");
-    draft.Clicks=Num(clicks.Text,1,100000,"Кликов в точке");
-    draft.RecordDelay=Num(recDelay.Text,1,3600000,"Базовая пауза");
-    draft.Delay=Num(delay.Text,1,3600000,"Интервал");
-    draft.Loops=Num(loops.Text,0,1000000,"Циклы");
-    draft.Wait=Num(wait.Text,0,3600,"Старт");
+    draft.Limit=Num(limit.Text,0,9999999,L("Лимит"));
+    draft.Clicks=Num(clicks.Text,1,100000,L("Кликов в точке"));
+    draft.RecordDelay=Num(recDelay.Text,1,3600000,L("Базовая пауза"));
+    draft.Delay=Num(delay.Text,1,3600000,L("Интервал"));
+    draft.Loops=Num(loops.Text,0,1000000,L("Циклы"));
+    draft.Wait=Num(wait.Text,0,3600,L("Старт"));
     draft.Toggle=toggle.IsChecked==true;draft.Follow=follow.IsChecked==true;
     draft.Speed=SliderTarget(speed);draft.Size=SliderTarget(diameter);draft.MarkerOpacity=SliderTarget(markerAlpha);
     draft.SmoothSwitches=smooth.IsChecked==true;draft.Motion=motion.IsChecked==true;draft.Opacity=SliderTarget(opacity);
     for(int i=0;i<4;i++){
      if(!RegisterHotKey(handle,7+i,(uint)(0x4000|(draft.Keys[i]>>8)),(uint)(draft.Keys[i]&255))){
       if(i!=2&&draft.Keys[i]==settings.Keys[i]&&!bound[i])continue;
-      show(0);listen(i);warn(KeyName(draft.Keys[i])+" занята в Windows. Нажмите другую клавишу или Esc.");return;
+      show(0);listen(i);warn(KeyName(draft.Keys[i])+L(" занята в Windows. Нажмите другую клавишу или Esc."));return;
      }
     }
     draft.Tray=traySwitch.IsChecked==true;draft.MinimizeOnPlay=autoMin.IsChecked==true;
@@ -337,8 +340,9 @@ partial class PointX {
    }catch(Exception ex){warn(ex.Message);}
    finally{Unbind();}
   });
+  applyLanguage=save;
   save.SetResourceReference(Button.BackgroundProperty,"Accent");DockPanel.SetDock(save,Dock.Right);footer.Children.Add(save);
-  var cancel=ActionButton("Отмена",()=>d.Close());DockPanel.SetDock(cancel,Dock.Right);footer.Children.Add(cancel);
+  var cancel=ActionButton(L("Отмена"),()=>d.Close());DockPanel.SetDock(cancel,Dock.Right);footer.Children.Add(cancel);
   footer.Children.Add(message);
   d.Loaded+=delegate{
    Animate(outer);
@@ -394,22 +398,27 @@ partial class PointX {
     Directory.CreateDirectory(folder);
      File.WriteAllText(config,"{}");
      draft.Keys=new[]{0x67C,0x67D,0x67E,0x67F};
+     ((Button)languages.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
      wait.Text="2";toggle.IsChecked=true;limit.Text="72";recDelay.Text="321";
      save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
      if(d.IsVisible){File.WriteAllText("prefs-debug.txt",note.Text);File.Delete(config);Directory.Delete(folder);Environment.Exit(58);}
      settings=new Settings();ReadSettings();
-     if(settings.Opacity!=76||settings.MarkerOpacity!=59||settings.Speed!=115||settings.Theme!=3||settings.Limit!=72||settings.Size!=46||settings.RecordDelay!=321||!settings.Toggle||settings.Wait!=2||settings.Keys[1]!=0x67D)Environment.Exit(59);
+     if(!settings.English||settings.Opacity!=76||settings.MarkerOpacity!=59||settings.Speed!=115||settings.Theme!=3||settings.Limit!=72||settings.Size!=46||settings.RecordDelay!=321||!settings.Toggle||settings.Wait!=2||settings.Keys[1]!=0x67D)Environment.Exit(59);
      File.Delete(config);Directory.Delete(folder);
     }catch(Exception){Environment.Exit(57);}
    }));
   };
-  try{d.ShowDialog();}finally{Bind();Theme();Draw();SyncTray();}
+  try{d.ShowDialog();}finally{ApplyLanguage();Bind();Theme();Draw();TimingLabel();UpdateStats();SyncTray();}
  }
  static bool prefsTesting;
  static void PrefsTest(Application app){
   testing=prefsTesting=true;
   w.ShowInTaskbar=false;w.Opacity=0;w.ShowActivated=false;
-  w.Loaded+=delegate{w.Dispatcher.BeginInvoke(new Action(()=>{Preferences();app.Shutdown(0);}));};
+  w.Loaded+=delegate{w.Dispatcher.BeginInvoke(new Action(()=>{Preferences();
+   if(!(Btn("Prefs").Content as string).Contains("Settings"))Environment.Exit(81);
+   settings.English=false;ApplyLanguage();
+   if(!(Btn("Prefs").Content as string).Contains("Настройки"))Environment.Exit(82);
+   app.Shutdown(0);}));};
   app.Run(w);
  }
 }

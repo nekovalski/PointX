@@ -131,19 +131,19 @@ partial class PointX {
  static void RefreshStartup(){
   try{
    if(IsUpgrade(StartupPath(ReadStartup()),typeof(PointX).Assembly.Location))WriteStartup(StartupCommand());
-  }catch(Exception e){Say("Не удалось обновить автозапуск. "+e.Message);}
+  }catch(Exception e){Say(L("Не удалось обновить автозапуск. ")+e.Message);}
  }
  static void ValidateProfile(Profile a,bool loading=false){
-  if(a==null||a.Steps==null||a.Steps.Count==0)throw new Exception("Профиль не содержит точек");
-  if(a.AutoStop<0||a.AutoStop>86400)throw new Exception("Неверное время автоостановки");
-  Num(a.Loops,0,1000000,"Циклы");Num(a.Wait,0,3600,"Старт");
+  if(a==null||a.Steps==null||a.Steps.Count==0)throw new Exception(L("Профиль не содержит точек"));
+  if(a.AutoStop<0||a.AutoStop>86400)throw new Exception(L("Неверное время автоостановки"));
+  Num(a.Loops,0,1000000,L("Циклы"));Num(a.Wait,0,3600,L("Старт"));
   for(int i=0;i<a.Steps.Count;i++){
    try{
     var s=a.Steps[i];
-    if(s==null||s.Key<0||s.Key>2)throw new Exception("Неверная кнопка мыши");
+    if(s==null||s.Key<0||s.Key>2)throw new Exception(L("Неверная кнопка мыши"));
     if(!s.Follow){if(loading)Coordinates(s);else Position(s);}
-    Num(s.Count,1,100000,"Клики");Num(s.Hold,0,3600000,"Удержание");Interval(s);
-   }catch(Exception e){throw new Exception("Точка "+(i+1)+". "+e.Message);}
+    Num(s.Count,1,100000,L("Клики"));Num(s.Hold,0,3600000,L("Удержание"));Interval(s);
+   }catch(Exception e){throw new Exception(L("Точка ")+(i+1)+". "+e.Message);}
   }
  }
  static void AtomicWrite(string path,string content){
@@ -205,7 +205,7 @@ partial class PointX {
   using(var signal=new EventWaitHandle(false,EventResetMode.ManualReset,name+".ready")){
    guard=Process.Start(new ProcessStartInfo(typeof(PointX).Assembly.Location,"--release-guard "+Process.GetCurrentProcess().Id+" "+name){
     UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});
-   if(!await Task.Run(()=>signal.WaitOne(2500))||guard.HasExited)throw new Exception("Защита удержания недоступна");
+   if(!await Task.Run(()=>signal.WaitOne(2500))||guard.HasExited)throw new Exception(L("Защита удержания недоступна"));
   }
  }
 }
@@ -261,7 +261,7 @@ partial class PointX {
    await Play();Require(simulated.Count==0&&job==null,"expired clock");
    lab=new Window();labRun=new System.Windows.Controls.Button();labInfo=new System.Windows.Controls.TextBlock();
    pad=new System.Windows.Controls.Border();await Play();
-   Require(!labInfo.Text.StartsWith("Получено")&&labInfo.Text.Length>0,"lab diagnostic");
+   Require(!labInfo.Text.StartsWith(L("Получено"))&&labInfo.Text.Length>0,"lab diagnostic");
    lab=null;pad=null;labInfo=null;labRun=null;
    report.Add("Missed launch rejected, lab diagnostic retained");
    AtomicWrite(file,"first");AtomicWrite(file,"second");

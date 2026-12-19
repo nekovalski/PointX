@@ -75,7 +75,7 @@ partial class PointX {
   if(trayImage!=null){trayImage.Dispose();trayImage=null;}
  }
  static bool SyncTray(){
-  string label=settings.Tray?"Свернуть в трей":"Закрыть PointX";
+  string label=settings.Tray?L("Свернуть в трей"):L("Закрыть PointX");
   Btn("FrameClose").ToolTip=label;
   System.Windows.Automation.AutomationProperties.SetName(Btn("FrameClose"),label);
   if(!settings.Tray||closing||(testing&&!extraTest)||handle==IntPtr.Zero){DisposeTray();return false;}
@@ -86,7 +86,7 @@ partial class PointX {
    trayActive=(trayActive&&Shell_NotifyIcon(1,ref data))||Shell_NotifyIcon(0,ref data)||Shell_NotifyIcon(1,ref data);
    if(trayActive){UpdateStats();return true;}
   }catch(Exception){DisposeTray();}
-  Say("Windows не добавила значок PointX в трей. Окно доступно на панели задач.");
+  Say(L("Windows не добавила значок PointX в трей. Окно доступно на панели задач."));
   if(!w.IsVisible&&mini==null&&overlay==null)RestoreMain();
   return false;
  }
@@ -108,7 +108,7 @@ partial class PointX {
   bool active=job!=null||recording;
   trayStop.IsEnabled=active;
   trayLight.Background=ColorOf(recording?"#FF899F":active?"#79E1B7":"#A7A8BD");
-  trayStatus.Text=recording?"Запись":runningAt.HasValue?"До "+runningAt.Value.ToString("HH:mm:ss"):active?"В работе":"Ожидание";
+  trayStatus.Text=recording?L("Запись"):runningAt.HasValue?L("До ")+runningAt.Value.ToString("HH:mm:ss"):active?L("В работе"):L("Ожидание");
  }
  static Button TrayItem(string glyph,string label,string hotkey,Action action,bool danger=false){
   var line=new DockPanel{Width=218};
@@ -126,7 +126,7 @@ partial class PointX {
  static void TrayMenu(){
   XY pt;if(closing||!trayActive||!GetCursorPos(out pt))return;
   if(trayPopup!=null){trayPopup.Close();return;}
-  var d=PanelWindow("PointX   /   Меню",264);trayPopup=d;
+  var d=PanelWindow(L("PointX   /   Меню"),264);trayPopup=d;
   d.Topmost=true;d.WindowStyle=WindowStyle.None;d.ShowInTaskbar=false;
   d.WindowStartupLocation=WindowStartupLocation.Manual;d.Background=(Brush)w.Resources["Back"];
   System.Windows.Shell.WindowChrome.SetWindowChrome(d,new System.Windows.Shell.WindowChrome{
@@ -145,12 +145,12 @@ partial class PointX {
   state.Children.Add(trayStatus);header.Children.Add(state);box.Children.Add(header);
   Func<Border> rule=()=>new Border{Height=1,Background=(Brush)w.Resources["Outline"],Margin=new Thickness(9,2,9,4)};
   box.Children.Add(rule());
-  trayOpen=TrayItem("\uE8A7","Открыть PointX",null,RestoreMain);
+  trayOpen=TrayItem("\uE8A7",L("Открыть PointX"),null,RestoreMain);
   box.Children.Add(trayOpen);
-  trayStop=TrayItem("\uE71A","Остановить",Hot(2),Stop);
+  trayStop=TrayItem("\uE71A",L("Остановить"),Hot(2),Stop);
   box.Children.Add(trayStop);
   box.Children.Add(rule());
-  var exit=TrayItem("\uE7E8","Выйти",null,delegate{
+  var exit=TrayItem("\uE7E8",L("Выйти"),null,delegate{
    ShutdownPointX();
    Application.Current.Shutdown();
   },true);

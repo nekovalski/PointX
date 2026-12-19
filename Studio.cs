@@ -14,7 +14,7 @@ partial class PointX {
  public class Settings {
   public int[] Keys={118,119,120,117};
   public int Opacity=100,Delay=500,Wait=0,Loops=1;
-  public bool Toggle,Follow;
+  public bool Toggle,Follow,English;
   public int Size=32,MarkerOpacity=100,Corner=1,Clicks=1,Button=0,RecordDelay=500,Limit=0,Speed=100;
   public bool KeepTiming=true,MiniTop=true,RecordRight=true,RecordMiddle=true;
   public int Theme,AccentIndex;
@@ -116,16 +116,16 @@ partial class PointX {
   }
   ready=bound[2];
   foreach(string id in new[]{"Run","Record","Mini","Lab"})Btn(id).IsEnabled=ready;
-  Find<TextBlock>("Hint").Text=Shortcut(0)==""?"Используйте «Добавить точку» или смените "+Hot(0)+" в настройках.":"Наведите курсор и нажмите "+Hot(0)+", чтобы добавить точку";
-  Find<TextBlock>("StopHint").Text=Shortcut(2)==""?"Стоп недоступен":Hot(2)+"   Стоп";
+  Find<TextBlock>("Hint").Text=Shortcut(0)==""?L("Используйте «Добавить точку» или смените ")+Hot(0)+L(" в настройках."):L("Наведите курсор и нажмите ")+Hot(0)+L(", чтобы добавить точку");
+  Find<TextBlock>("StopHint").Text=Shortcut(2)==""?L("Стоп недоступен"):Hot(2)+L("   Стоп");
   RunCaption(false);
   var key=Shortcut(3);
-  Btn("Record").Content="●   Запись"+(key.Length>0&&key.Length<7?"   "+key:"");
-  Btn("Record").ToolTip=key==""?"Запись кнопкой. Остановка — "+Hot(2):"Запись кликов   "+key;
+  Btn("Record").Content=L("●   Запись")+(key.Length>0&&key.Length<7?"   "+key:"");
+  Btn("Record").ToolTip=key==""?L("Запись кнопкой. Остановка — ")+Hot(2):L("Запись кликов   ")+key;
   if(!testing){
-   if(!ready)Say("Назначьте свободную клавишу остановки вместо "+Hot(2)+" в настройках.");
-   else if(unavailable.Count>0)Say("Недоступны клавиши "+String.Join(", ",unavailable)+". Можно использовать кнопки.");
-   else Say("Готов к настройке");
+   if(!ready)Say(L("Назначьте свободную клавишу остановки вместо ")+Hot(2)+L(" в настройках."));
+   else if(unavailable.Count>0)Say(L("Недоступны клавиши ")+String.Join(", ",unavailable)+L(". Можно использовать кнопки."));
+   else Say(L("Готов к настройке"));
   }
   return ready;
  }
@@ -141,8 +141,8 @@ partial class PointX {
  }
  static Random rng=new Random();
  static int Interval(Step s){
-  int min=Num(s.Delay,1,3600000,"Интервал");
-  return s.Vary?rng.Next(min,Num(s.MaxMs,min,3600000,"Верхняя граница")+1):min;
+  int min=Num(s.Delay,1,3600000,L("Интервал"));
+  return s.Vary?rng.Next(min,Num(s.MaxMs,min,3600000,L("Верхняя граница"))+1):min;
  }
  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int index);
  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h,int index,int value);
@@ -175,11 +175,11 @@ partial class PointX {
   mini.WindowStartupLocation=WindowStartupLocation.Manual;mini.Left=settings.Corner%2==1?SystemParameters.WorkArea.Right-372:SystemParameters.WorkArea.Left+20;
   mini.Top=settings.Corner<2?SystemParameters.WorkArea.Top+20:SystemParameters.WorkArea.Bottom-130;
   var area=new StackPanel{Margin=new Thickness(10)};mini.Content=area;
-  miniStatus=new TextBlock{Text="⠿   PointX    •    "+Hot(2)+"   Стоп",Margin=new Thickness(8,3,8,7),TextTrimming=TextTrimming.CharacterEllipsis,Cursor=System.Windows.Input.Cursors.SizeAll};
+  miniStatus=new TextBlock{Text="⠿   PointX    •    "+Hot(2)+L("   Стоп"),Margin=new Thickness(8,3,8,7),TextTrimming=TextTrimming.CharacterEllipsis,Cursor=System.Windows.Input.Cursors.SizeAll};
   miniStatus.MouseLeftButtonDown+=delegate{mini.DragMove();};area.Children.Add(miniStatus);
   var row=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};area.Children.Add(row);
-  miniStart=ActionButton("▶ Старт",Start);miniStart.Background=(Brush)w.Resources["Accent"];
-  miniRecord=ActionButton("● Запись",Record);expand=ActionButton("Развернуть",()=>mini.Close());
+  miniStart=ActionButton(L("▶ Старт"),Start);miniStart.Background=(Brush)w.Resources["Accent"];
+  miniRecord=ActionButton(L("● Запись"),Record);expand=ActionButton(L("Развернуть"),()=>mini.Close());
   foreach(var b in new[]{miniStart,miniRecord,expand}){b.Padding=new Thickness(3,9,3,9);row.Children.Add(b);}
   mini.Closing+=(a,e)=>{if(!closing&&(recording||job!=null)){e.Cancel=true;Stop();}};
   mini.Closed+=delegate{mini=null;miniStatus=null;if(!closing&&!returnToTray){w.Show();if(w.WindowState!=WindowState.Minimized)w.Activate();}};
@@ -195,7 +195,7 @@ partial class PointX {
   RunCaption(busy);
   Btn("Run").Background=busy?ColorOf("#BC405A"):(Brush)w.Resources["Accent"];
   if(mini!=null){
-   miniStart.Content=busy?"■ Стоп":"▶ Старт";miniRecord.IsEnabled=expand.IsEnabled=!busy;
+   miniStart.Content=busy?L("■ Стоп"):L("▶ Старт");miniRecord.IsEnabled=expand.IsEnabled=!busy;
   }
   Draw();
  }
@@ -237,7 +237,7 @@ partial class PointX {
    if((trayPopup==null||WindowFromPoint(pt)!=new WindowInteropHelper(trayPopup).Handle)&&!OverMini(pt)&&!OverTrayIcon(pt)&&(m!=516||settings.RecordRight)&&(m!=519||settings.RecordMiddle)){
     uint time=unchecked((uint)Marshal.ReadInt32(data,16));
     Append(pt,m==513?0:m==516?1:2,time);
-    Say("●  Запись   •   "+tape.Count+"   •   "+Hot(2)+" Стоп");
+    Say(L("●  Запись   •   ")+tape.Count+"   •   "+Hot(2)+L(" Стоп"));
    }
   }
   return CallNextHookEx(hook,code,msg,data);
@@ -258,8 +258,8 @@ partial class PointX {
   tape.Clear();Array.Clear(downSteps,0,3);wasHidden=!w.IsVisible;before=w.WindowState;restore=mini==null;
   if(restore)Mini();
   hook=SetWindowsHookEx(14,callback,GetModuleHandle(null),0);
-  if(hook==IntPtr.Zero){if(restore)CloseRecorder();Say("Windows не разрешила запись мыши");return;}
-  recording=true;Busy(true);Say("●  Запись кликов   •   "+Hot(2)+" Стоп");
+  if(hook==IntPtr.Zero){if(restore)CloseRecorder();Say(L("Windows не разрешила запись мыши"));return;}
+  recording=true;Busy(true);Say(L("●  Запись кликов   •   ")+Hot(2)+L(" Стоп"));
  }
  static void Stop(){
   if(job!=null){CancelPlayback();return;}
@@ -270,13 +270,13 @@ partial class PointX {
   if(tape.Count>0){
    AppendSteps(tape);
   }
-  Busy(false);Say("Записано кликов   •   "+tape.Count);tape.Clear();
+  Busy(false);Say(L("Записано кликов   •   ")+tape.Count);tape.Clear();
   if(restore&&!closing)w.Dispatcher.BeginInvoke(new Action(()=>{if(!closing&&mini!=null&&!recording&&job==null){CloseRecorder();}}));
  }
  static void Init(){
   Theme();
   Btn("Record").Click+=delegate{Record();};Btn("Mini").Click+=delegate{Mini();};Btn("Prefs").Click+=delegate{Preferences();};
-  Btn("Record").ToolTip="Добавляет клики и паузы в конец маршрута. Для завершения нажмите клавишу остановки.";
+  Btn("Record").ToolTip=L("Добавляет клики и паузы в конец маршрута. Для завершения нажмите клавишу остановки.");
   RoutedEventHandler marksChanged=delegate{Draw();};
   Check("Marks").Checked+=marksChanged;Check("Marks").Unchecked+=marksChanged;
   RoutedEventHandler varyChanged=delegate{
@@ -328,7 +328,7 @@ partial class PointX {
  static void Tests(){
   if(Box("Wait").Text!="0"||new Profile().Wait!="0")Environment.Exit(16);
   new WindowInteropHelper(w).EnsureHandle();
-  if(handle==IntPtr.Zero||Find<TextBlock>("StopHint").Text!=Hot(2)+"   Стоп")Environment.Exit(11);
+  if(handle==IntPtr.Zero||Find<TextBlock>("StopHint").Text!=Hot(2)+L("   Стоп"))Environment.Exit(11);
   Append(new XY{x=20,y=30},0,80);EndPress(0,180);Append(new XY{x=-45,y=300},1,412);
   if(tape[0].Hold!="100"||tape[0].Delay!="232"||tape[1].Key!=1)Environment.Exit(3);
   if(Interval(new Step{Delay="1"})!=1)Environment.Exit(12);
@@ -344,7 +344,7 @@ partial class PointX {
   if(!json.Deserialize<Step>(json.Serialize(current)).Follow||Btn("Pick").IsEnabled)Environment.Exit(14);
   current.Follow=false;ShowFollow();if(!Btn("Pick").IsEnabled||current.X!="30")Environment.Exit(15);
   current.Follow=true;Label(list.SelectedIndex);
-  settings.Theme=2;settings.Motion=false;Theme();Say("Готов к настройке");
+  settings.Theme=2;settings.Motion=false;Theme();Say(L("Готов к настройке"));
   var root=(Grid)w.Content;
   root.Measure(new Size(1010,680));root.Arrange(new Rect(0,0,1010,680));root.UpdateLayout();
   var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(1010,680,96,96,PixelFormats.Pbgra32);
@@ -366,11 +366,11 @@ partial class PointX {
  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(XY pt);
  static Window target;
  static void CheckTarget(XY pt){
-  if(target!=null&&WindowFromPoint(pt)!=new WindowInteropHelper(target).Handle)throw new Exception("Тестовое окно перекрыто");
+  if(target!=null&&WindowFromPoint(pt)!=new WindowInteropHelper(target).Handle)throw new Exception(L("Тестовое окно перекрыто"));
  }
  static void ClickTest(Application app){
   testing=true;
-  target=new Window{Title="PointX — тест кликов",Width=360,Height=200,Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new TextBlock{Text="Проверка трёх кликов",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center},Background=Brushes.White};
+  target=new Window{Title=L("PointX — тест кликов"),Width=360,Height=200,Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen,Content=new TextBlock{Text=L("Проверка трёх кликов"),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center},Background=Brushes.White};
   int hits=0;var locations=new List<double>();
   target.MouseLeftButtonUp+=(sender,e)=>{
    hits++;locations.Add(e.GetPosition(target).X);

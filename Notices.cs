@@ -43,11 +43,11 @@ partial class PointX {
   var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,6,0,0)};
   body.Children.Add(buttons);
   bool accepted=false,ask=reset||action!=null;
-  var safe=ActionButton(ask?"Отмена":"Понятно",()=>d.Close());
+  var safe=ActionButton(ask?L("Отмена"):L("Понятно"),()=>d.Close());
   safe.IsDefault=true;safe.Width=110;safe.Margin=new Thickness(0,8,0,0);
   if(!ask)safe.Background=(Brush)w.Resources["Accent"];
   buttons.Children.Add(safe);
-  var confirm=ActionButton(action??"Сбросить",()=>{accepted=true;d.Close();});
+  var confirm=ActionButton(action??L("Сбросить"),()=>{accepted=true;d.Close();});
   if(ask){
    confirm.Background=reset?ColorOf("#B93855"):(Brush)w.Resources["Accent"];confirm.Width=112;confirm.Margin=new Thickness(8,8,0,0);buttons.Children.Add(confirm);
   }
@@ -77,10 +77,10 @@ partial class PointX {
   w.ShowInTaskbar=false;w.Opacity=0;w.ShowActivated=false;
   w.Loaded+=delegate{w.Dispatcher.BeginInvoke(new Action(delegate{
    settings.Theme=14;Theme();
-   noticeTest=1;Notice("Проверьте настройки","Укажите обе координаты");
+   noticeTest=1;Notice(L("Проверьте настройки"),L("Укажите обе координаты"));
    allClicks=1672;allMs=112000;UpdateStats();
    for(noticeTest=2;noticeTest<=4;noticeTest++){
-    if(Notice("Сбросить статистику?","Время работы и количество кликов обнулятся. Отменить сброс не получится.",true)!=(noticeTest==3))Environment.Exit(78);
+    if(Notice(L("Сбросить статистику?"),L("Время работы и количество кликов обнулятся. Отменить сброс не получится."),true)!=(noticeTest==3))Environment.Exit(78);
    }
    app.Shutdown(0);
   }));};
