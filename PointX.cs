@@ -12,6 +12,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
+[assembly: System.Reflection.AssemblyVersion("0.8.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.8.9.0")]
+[assembly: System.Reflection.AssemblyProduct("PointX")]
+
 public class Step {
  public string Hold="0", X="", Y="", Delay="500", Count="1";
  public int Key; public bool Vary, Follow; public string MaxMs="900";
@@ -36,7 +40,10 @@ partial class PointX {
  static Profile p=new Profile();
  static Step current;
  static string[] names={"Левая","Правая","Средняя"}, keys={"Left","Right","Middle"};
- static bool loading,ready,closing,placeholder=true;
+ static bool loading,ready,closing,rebuilding;
+ static bool Empty(Step s){return !s.Follow&&String.IsNullOrWhiteSpace(s.X)&&String.IsNullOrWhiteSpace(s.Y);}
+ static bool placeholder {get{return p.Steps.Count==1&&Empty(p.Steps[0]);}}
+ static bool Selected(int index){return index>=0&&index<p.Steps.Count&&index<list.Items.Count;}
  static CancellationTokenSource job;
  static T Find<T>(string id) where T:FrameworkElement {return (T)w.FindName(id);}
  static TextBox Box(string id){return Find<TextBox>(id);}
@@ -44,6 +51,8 @@ partial class PointX {
  static void Say(string s){Find<TextBlock>("Status").Text=s;if(miniStatus!=null)miniStatus.Text=s;if(labInfo!=null)labInfo.Text=s;}
  static Brush ColorOf(string hex){return (Brush)new BrushConverter().ConvertFromString(hex);}
  static void Label(int i){
+  if(!Selected(i))return;
+  if(i==list.SelectedIndex)Btn("Copy").IsEnabled=!Empty(p.Steps[i]);
   var s=p.Steps[i];
   var row=(Grid)list.Items[i];
   ((TextBlock)((Border)row.Children[0]).Child).Text=(i+1).ToString("00");
@@ -66,37 +75,71 @@ partial class PointX {
   return row;
  }
  static void Select(){
-  int i=list.SelectedIndex;if(i<0)return;
+  if(rebuilding)return;
+  int i=list.SelectedIndex;
+  if(!Selected(i)){
+   // Ctrl+Space and UI Automation can deselect a single-selection ListBox.
+   if(list.Items.Count==p.Steps.Count&&list.Items.Count>0)list.SelectedIndex=Math.Max(0,p.Steps.IndexOf(current));
+   return;
+  }
   loading=true;current=p.Steps[i];
   Find<TextBlock>("Heading").Text="Точка "+(i+1).ToString("00");
   Box("PosX").Text=current.X;Box("PosY").Text=current.Y;Box("Delay").Text=current.Delay;Box("Count").Text=current.Count;Box("Hold").Text=current.Hold;Box("MaxMs").Text=current.MaxMs;Check("Vary").IsChecked=current.Vary;Animate(Find<Border>("Detail"));
   for(int j=0;j<3;j++)Btn(keys[j]).SetResourceReference(Button.BackgroundProperty,j==current.Key?"Accent":"Neutral");
-  Btn("Up").IsEnabled=i>0;Btn("Down").IsEnabled=i<p.Steps.Count-1;
+  Btn("Copy").IsEnabled=!Empty(current);Btn("Up").IsEnabled=i>0;Btn("Down").IsEnabled=i<p.Steps.Count-1;
   ShowFollow();loading=false;
  }
  static void Refresh(int i){
-  Find<TextBlock>("Total").Text=p.Steps.Count.ToString();list.Items.Clear();
-  for(int j=0;j<p.Steps.Count;j++){list.Items.Add(Row());Label(j);}
-  list.SelectedIndex=i;list.ScrollIntoView(list.SelectedItem);Draw();
+  rebuilding=true;
+  try{
+   while(list.Items.Count>p.Steps.Count)list.Items.RemoveAt(list.Items.Count-1);
+   FillRows(0);
+  }finally{rebuilding=false;}
+  FocusRow(i);
+ }
+ static void FillRows(int start){
+  Find<TextBlock>("Total").Text=p.Steps.Count.ToString();
+  for(int j=start;j<p.Steps.Count;j++){
+   if(j==list.Items.Count)list.Items.Add(Row());
+   Label(j);
+  }
+ }
+ static void FocusRow(int i){
+  if(list.SelectedIndex==i)Select();else list.SelectedIndex=i;
+  list.ScrollIntoView(list.SelectedItem);Draw();
+ }
+ static void AppendSteps(List<Step> steps){
+  int from=placeholder?0:p.Steps.Count;
+  if(from==0)p.Steps.Clear();
+  p.Steps.AddRange(steps);FillRows(from);FocusRow(p.Steps.Count-1);
+  if(steps.Exists(NeedsGuard))WarmGuard();
+ }
+ static void DeletePoint(){
+  int i=list.SelectedIndex;if(!Selected(i))return;
+  p.Steps.RemoveAt(i);
+  if(p.Steps.Count==0)p.Steps.Add(NewPoint(true));
+  if(list.Items.Count>p.Steps.Count)list.Items.RemoveAt(list.Items.Count-1);
+  FillRows(i);FocusRow(Math.Min(i,p.Steps.Count-1));
  }
  static void Changed(object sender,TextChangedEventArgs e){
-  if(loading)return;
-  current.X=Box("PosX").Text;current.Y=Box("PosY").Text;current.Delay=Box("Delay").Text;current.Count=Box("Count").Text;current.Hold=Box("Hold").Text;current.MaxMs=Box("MaxMs").Text;Draw();
-  placeholder=p.Steps.Count==1&&!current.Follow&&String.IsNullOrWhiteSpace(current.X)&&String.IsNullOrWhiteSpace(current.Y);Label(list.SelectedIndex);
+  if(loading||!Selected(list.SelectedIndex))return;
+  current.X=Box("PosX").Text;current.Y=Box("PosY").Text;current.Delay=Box("Delay").Text;current.Count=Box("Count").Text;current.Hold=Box("Hold").Text;current.MaxMs=Box("MaxMs").Text;
+  if(sender==Box("PosX")||sender==Box("PosY"))Draw();
+  if(sender==Box("Hold")&&NeedsGuard(current))WarmGuard();
+  Label(list.SelectedIndex);
  }
  static void Add(Step s){
-  if(placeholder && p.Steps.Count==1)p.Steps.Clear();
-  placeholder=false;p.Steps.Add(s);Refresh(p.Steps.Count-1);
+  AppendSteps(new List<Step>{s});
  }
  static void Capture(){
   XY q;if(!GetCursorPos(out q))return;
-  var s=placeholder?current:NewPoint(false);s.X=q.x.ToString();s.Y=q.y.ToString();Add(s);Say("Добавлена точка "+p.Steps.Count);
+  var s=placeholder?current.Clone():NewPoint(false);s.X=q.x.ToString();s.Y=q.y.ToString();Add(s);Say("Добавлена точка "+p.Steps.Count);
  }
  static void Pick(bool append=false){
   w.Hide();
   overlay=new Window{WindowStyle=WindowStyle.None,AllowsTransparency=true,Topmost=true,ShowInTaskbar=false,Background=ColorOf("#35100B25"),Cursor=System.Windows.Input.Cursors.Cross,Left=SystemParameters.VirtualScreenLeft,Top=SystemParameters.VirtualScreenTop,Width=SystemParameters.VirtualScreenWidth,Height=SystemParameters.VirtualScreenHeight};
   overlay.Content=new TextBlock{Text="  Клик — выбрать точку     Esc — отмена  ",FontSize=18,Background=Brushes.Black,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(20)};
-  overlay.MouseLeftButtonDown+=delegate{XY q;if(GetCursorPos(out q)){if(append && !placeholder)Add(NewPoint(false));current.X=q.x.ToString();current.Y=q.y.ToString();placeholder=false;Select();Label(list.SelectedIndex);}overlay.Close();};
+  overlay.MouseLeftButtonDown+=delegate{XY q;if(GetCursorPos(out q)){if(append && !placeholder)Add(NewPoint(false));current.X=q.x.ToString();current.Y=q.y.ToString();Select();Label(list.SelectedIndex);}overlay.Close();};
   overlay.KeyDown+=(a,e)=>{if(e.Key==System.Windows.Input.Key.Escape)overlay.Close();};
   overlay.Closed+=delegate{overlay=null;if(closing)return;Draw();w.Show();w.Activate();};Draw();overlay.Show();overlay.Activate();
  }
@@ -137,7 +180,11 @@ partial class PointX {
    if(byClock)when=planned??NextTime(clockText,DateTime.Now);
    loops=practice?0:single?1:byClock?clockLoops:Num(Box("Loops").Text,0,1000000,"Циклы");wait=practice||byClock?0:Num(Box("Wait").Text,0,3600,"Задержка");
    for(int i=0;i<sequence.Count;i++){
-    try{var s=sequence[i];Num(s.Hold,0,3600000,"Удержание");if(!practice&&!s.Follow&&OverMini(Position(s)))throw new Exception("Передвиньте панель с точки "+(i+1));Num(s.Count,1,100000,"Клики");Interval(s);}
+    try{var s=sequence[i];Num(s.Hold,0,3600000,"Удержание");
+     if(!practice&&!s.Follow&&OverMini(Position(s)))throw new Exception("Передвиньте панель с точки "+(i+1));
+     if(!practice&&!single)Num(s.Count,1,100000,"Клики");
+     if(!single)Interval(s);
+    }
     catch{if(!single&&!practice)list.SelectedIndex=i;list.ScrollIntoView(list.SelectedItem);Draw();throw;}
    }
   }catch(Exception e){
@@ -153,7 +200,7 @@ partial class PointX {
   long total=0;string failure=null;
   using(var timer=new PrecisionTimer())
   try{
-   if(sequence.Exists(step=>int.Parse(step.Hold)>0)){await EnsureGuard(token);token.ThrowIfCancellationRequested();}
+   if(sequence.Exists(NeedsGuard)){await EnsureGuard(token);token.ThrowIfCancellationRequested();}
    if(byClock)await WaitClock(when,token,timer);
    for(int t=wait;t>0;t--){Say("Старт через "+t+" с");await Task.Delay(1000,token);}
    if(!practice&&!byClock&&sequence[0].Follow&&OverControls(Position(sequence[0]))){
@@ -165,7 +212,7 @@ partial class PointX {
    if(!practice){checkpoint=0;activeTime.Restart();}
    for(long n=1;loops==0||n<=loops;n++){
     foreach(var s in sequence){
-     int count=single?1:int.Parse(s.Count),hold=int.Parse(s.Hold);
+     int count=single||practice?1:int.Parse(s.Count),hold=int.Parse(s.Hold);
      for(int k=0;k<count;k++){
       token.ThrowIfCancellationRequested();
       var q=practice?LabPoint():Position(s);
@@ -188,7 +235,7 @@ partial class PointX {
       }
       finally{ReleaseMouse();}
 
-      if(!practice&&(total==1||total%20==0||int.Parse(s.Delay)>=50))Say("Цикл "+n+"    •    Кликов отправлено "+total);
+      if(!practice&&(total==1||total%20==0||single||int.Parse(s.Delay)>=50))Say("Цикл "+n+"    •    Кликов отправлено "+total);
       if(!practice&&settings.Limit>0&&total>=settings.Limit){Say("Достигнут лимит кликов   •   "+total);return;}
       if(loops==0||n<loops||k+1<count||s!=sequence[sequence.Count-1])await timer.IntervalPause(Interval(s),hold,token);
      }
@@ -200,11 +247,11 @@ partial class PointX {
   finally{
    ReleaseMouse();runningAt=null;
    if(practice){
-    labTime.Stop();labRun.Content="▶   Проверить   "+Hot(1);
+    labTime.Stop();labRun.Content="▶   Проверить   "+Shortcut(1);
     labInfo.Text=failure??"Получено "+hits+" из "+total+"   •   "+(hits/Math.Max(.001,labTime.Elapsed.TotalSeconds)).ToString("F1")+" кликов/с   •   "+labTime.Elapsed.TotalSeconds.ToString("F2")+" с";
    }else FinishStats();
    job.Dispose();job=null;
-   if(!closing){Busy(false);TimingLabel();}
+   if(!closing){Busy(false);TimingLabel();if(byClock)UpdateStats();}
    // Leave the window as the user left it, even on cancellation.
   }
  }
@@ -212,15 +259,16 @@ partial class PointX {
  static void LoadProfile(string path){try{
     var a=json.Deserialize<Profile>(File.ReadAllText(path));
     ValidateProfile(a,true);
+    if(!CanReplaceProfile())return;
     scheduled=false;planned=null;seconds=a.AutoStop;clockLoops=0;oneClick=true;clockText="20:31:00";TimingLabel();
-    p=a;placeholder=false;Box("Loops").Text=p.Loops;Box("Wait").Text=p.Wait;Refresh(0);Say("Профиль открыт");
-  }catch(Exception e){if(w.IsLoaded)Notice("Не удалось открыть профиль",e.Message);else w.ContentRendered+=delegate{Notice("Не удалось открыть профиль",e.Message);};}}
+    p=a;Box("Loops").Text=p.Loops;Box("Wait").Text=p.Wait;Refresh(0);RememberProfile();if(p.Steps.Exists(NeedsGuard))WarmGuard();Say("Профиль открыт   •   "+Path.GetFileName(path));
+  }catch(Exception e){if(w.IsLoaded)Notice("Не удалось открыть профиль",e.Message);else w.Loaded+=delegate{w.Dispatcher.BeginInvoke(new Action(()=>Notice("Не удалось открыть профиль",e.Message)));};}}
  static void FileAction(bool save){
   FileDialog d=save?(FileDialog)new SaveFileDialog():new OpenFileDialog();d.Filter="PointX (*.json)|*.json";
   ready=false;
   try{
    if(d.ShowDialog(w)!=true)return;
-   if(save){p.Loops=Box("Loops").Text;p.Wait=Box("Wait").Text;p.AutoStop=seconds;ValidateProfile(p);AtomicWrite(d.FileName,json.Serialize(p));Say("Профиль сохранён");}
+   if(save){p.Loops=Box("Loops").Text;p.Wait=Box("Wait").Text;p.AutoStop=seconds;ValidateProfile(p);AtomicWrite(d.FileName,json.Serialize(p));RememberProfile();Say("Профиль сохранён");}
    else{
     LoadProfile(d.FileName);
    }
@@ -231,7 +279,8 @@ partial class PointX {
   try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}
   if(args.Length==3&&args[0]=="--release-guard"){int id;if(int.TryParse(args[1],out id))GuardProcess(id,args[2]);return;}
   testing=args.Length>0&&args[0].EndsWith("-test");
-  if(!testing&&!SingleInstance())return;
+  string profile=args.Length==2&&args[0]=="--profile"?args[1]:null;
+  if(!testing&&!SingleInstance(profile))return;
   AppDomain.CurrentDomain.ProcessExit+=delegate{ReleaseMouse();};
   AppDomain.CurrentDomain.UnhandledException+=delegate{ReleaseMouse();};
   var app=new Application();
@@ -259,24 +308,25 @@ partial class PointX {
   list=Find<ListBox>("Route");list.SelectionChanged+=delegate{Select();}; list.PreviewMouseDown+=(a,e)=>{if(System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Control))e.Handled=true;};
   if(args.Length==0||!args[0].EndsWith("test"))ReadSettings();
   Box("Loops").Text=settings.Loops.ToString();Box("Wait").Text=settings.Wait.ToString();
-  p.Steps.Add(NewPoint(true));placeholder=!settings.Follow;Refresh(0);
+  p.Steps.Add(NewPoint(true));Refresh(0);
   foreach(string id in new[]{"PosX","PosY","Delay","Count","MaxMs","Hold"})Box(id).TextChanged+=Changed;
   foreach(string id in keys)Btn(id).Click+=delegate{current.Key=Array.IndexOf(keys,id);Select();Label(list.SelectedIndex);};
   RoutedEventHandler followChanged=delegate{
    if(loading||current==null||current.Follow==(Check("Follow").IsChecked==true))return;
-   current.Follow=Check("Follow").IsChecked==true;placeholder=p.Steps.Count==1&&!current.Follow&&current.X==""&&current.Y=="";
+   current.Follow=Check("Follow").IsChecked==true;
    ShowFollow();Label(list.SelectedIndex);Draw();
    Say(current.Follow?"Клик под курсором   •   Для непрерывной работы укажите 0 циклов":"Фиксированная точка");
   };
   Check("Follow").Checked+=followChanged;Check("Follow").Unchecked+=followChanged;
   Btn("Add").Click+=delegate{Pick(true);};
   Btn("Pick").Click+=delegate{Pick();};
-  Btn("Copy").Click+=delegate{Add(current.Clone());};
-  Btn("Delete").Click+=delegate{int i=list.SelectedIndex;p.Steps.RemoveAt(i);if(p.Steps.Count==0){p.Steps.Add(NewPoint(true));placeholder=!settings.Follow;}Refresh(Math.Min(i,p.Steps.Count-1));};
-  foreach(string id in new[]{"Up","Down"})Btn(id).Click+=delegate{int i=list.SelectedIndex,j=i+(id=="Up"?-1:1);p.Steps[i]=p.Steps[j];p.Steps[j]=current;Refresh(j);};
+  Btn("Copy").Click+=delegate{if(Selected(list.SelectedIndex)&&!Empty(current))Add(current.Clone());};
+  Btn("Delete").Click+=delegate{DeletePoint();};
+  foreach(string id in new[]{"Up","Down"})Btn(id).Click+=delegate{int i=list.SelectedIndex,j=i+(id=="Up"?-1:1);if(!Selected(i)||!Selected(j))return;p.Steps[i]=p.Steps[j];p.Steps[j]=current;Label(i);Label(j);FocusRow(j);};
   Btn("Run").Click+=delegate{Start();};
   Btn("Save").Click+=delegate{FileAction(true);};Btn("Open").Click+=delegate{FileAction(false);};
-  Extras();Init();if(args.Length>0&&args[0]=="--stop-test"){StopTest(app);return;}if(args.Length>0&&args[0]=="--tray-test"){TrayTest(app);return;}if(args.Length>0&&args[0]=="--notice-test"){NoticeTest(app);return;}if(args.Length>0&&args[0]=="--clock-test"){ClockTest(app);return;}if(args.Length>0&&args[0]=="--reliability-test"){
+  Extras();Init();InitLayout();RememberProfile();
+  if(args.Length>0&&args[0]=="--stop-test"){StopTest(app);return;}if(args.Length>0&&args[0]=="--tray-test"){TrayTest(app);return;}if(args.Length>0&&args[0]=="--notice-test"){NoticeTest(app);return;}if(args.Length>0&&args[0]=="--clock-test"){ClockTest(app);return;}if(args.Length>0&&args[0]=="--reliability-test"){
    app.Startup+=async delegate{try{await CheckReliability();app.Shutdown(0);}catch(Exception ex){File.WriteAllText("timing-report.txt",ex.ToString());app.Shutdown(97);}};app.Run();return;
   }if(args.Length>0&&args[0]=="--extras-test"){ExtraTest(app);return;}if(args.Length>0&&args[0]=="--prefs-test"){PrefsTest(app);return;}if(args.Length>0&&args[0]=="--window-test"){WindowTest(app);return;}if(args.Length>0&&args[0]=="--click-test"){ClickTest(app);return;}if(args.Length>0&&args[0]=="--test"){
    
@@ -285,7 +335,7 @@ partial class PointX {
    try{Num("0",10,100,"");Environment.Exit(2);}catch(Exception){}
    testing=true;Tests();app.Startup+=async delegate{try{await TestPlayback();app.Shutdown(0);}catch(Exception){app.Shutdown(10);}};app.Run();return;
   }
-  if(args.Length==2&&args[0]=="--profile")LoadProfile(args[1]);
+  if(profile!=null)LoadProfile(profile);
   if(!testing){RefreshStartup();ListenForInstance();}
   app.Run(w);
  }

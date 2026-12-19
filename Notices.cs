@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 partial class PointX {
  static bool noticeOpen;
  static int noticeTest;
- static bool Notice(string heading,string message,bool reset=false){
+ static bool Notice(string heading,string message,bool reset=false,string action=null){
   if(noticeOpen)return false;
   var owner=lab??mini??w;
   StackPanel body;
@@ -42,14 +42,14 @@ partial class PointX {
   }
   var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,6,0,0)};
   body.Children.Add(buttons);
-  bool accepted=false;
-  var safe=ActionButton(reset?"Отмена":"Понятно",()=>d.Close());
+  bool accepted=false,ask=reset||action!=null;
+  var safe=ActionButton(ask?"Отмена":"Понятно",()=>d.Close());
   safe.IsDefault=true;safe.Width=110;safe.Margin=new Thickness(0,8,0,0);
-  if(!reset)safe.Background=(Brush)w.Resources["Accent"];
+  if(!ask)safe.Background=(Brush)w.Resources["Accent"];
   buttons.Children.Add(safe);
-  var confirm=ActionButton("Сбросить",()=>{accepted=true;d.Close();});
-  if(reset){
-   confirm.Background=ColorOf("#B93855");confirm.Width=112;confirm.Margin=new Thickness(8,8,0,0);buttons.Children.Add(confirm);
+  var confirm=ActionButton(action??"Сбросить",()=>{accepted=true;d.Close();});
+  if(ask){
+   confirm.Background=reset?ColorOf("#B93855"):(Brush)w.Resources["Accent"];confirm.Width=112;confirm.Margin=new Thickness(8,8,0,0);buttons.Children.Add(confirm);
   }
   d.PreviewKeyDown+=(a,e)=>{if(e.Key==Key.Escape){e.Handled=true;d.Close();}};
   d.Loaded+=delegate{

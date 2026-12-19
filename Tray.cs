@@ -34,6 +34,12 @@ partial class PointX {
  [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref TrayId id,out TrayRect rect);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+ static bool OverTrayIcon(XY point){
+  if(!trayActive)return false;
+  var id=new TrayId{Size=Marshal.SizeOf(typeof(TrayId)),Window=handle,Id=1};
+  TrayRect area;
+  return Shell_NotifyIconGetRect(ref id,out area)>=0&&point.x>=area.Left&&point.x<area.Right&&point.y>=area.Top&&point.y<area.Bottom;
+ }
  static bool TrayExists(){
   var id=new TrayId{Size=Marshal.SizeOf(typeof(TrayId)),Window=handle,Id=1};
   TrayRect rect;return Shell_NotifyIconGetRect(ref id,out rect)>=0;
@@ -59,7 +65,7 @@ partial class PointX {
   Unbind();
   if(activation!=null)activation.Unregister(null);
   DisposeTray();
-  FinishStats();
+  FinishStats();FlushStats();
   if(markers!=null)markers.Close();
  }
  static void DisposeTray(){
@@ -197,6 +203,10 @@ partial class PointX {
   w.Loaded+=async delegate{
    await System.Threading.Tasks.Task.Delay(250);
    if(!trayActive||!TrayExists())Environment.Exit(101);
+    var icon=new TrayId{Size=Marshal.SizeOf(typeof(TrayId)),Window=handle,Id=1};
+    TrayRect r;
+    if(Shell_NotifyIconGetRect(ref icon,out r)>=0&&r.Right>r.Left&&r.Bottom>r.Top&&
+       !OverTrayIcon(new XY{x=(r.Left+r.Right)/2,y=(r.Top+r.Bottom)/2}))Environment.Exit(114);
    for(int i=0;i<2;i++){
     if(i==0)Btn("FrameClose").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     else Btn("FrameMin").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

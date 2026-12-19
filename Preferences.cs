@@ -13,8 +13,8 @@ partial class PointX {
   return new Step{Count=settings.Clicks.ToString(),Key=settings.Button,Delay=settings.Delay.ToString(),MaxMs=Math.Max(900,settings.Delay).ToString(),Follow=first&&settings.Follow};
  }
  static void RunCaption(bool busy){
-  string key=Hot(busy?2:1);
-  Btn("Run").Content=(busy?"■   Стоп":"▶   Запустить")+(key.Length<=9?"    "+key:"");
+  string key=Shortcut(busy?2:1);
+  Btn("Run").Content=(busy?"■   Стоп":"▶   Запустить")+(key.Length>0&&key.Length<=9?"    "+key:"");
   Btn("Run").ToolTip=key;
  }
  static void ReadSettings(){
@@ -117,6 +117,14 @@ partial class PointX {
    CaptionHeight=46,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0),
    CornerRadius=new CornerRadius(14),UseAeroCaptionButtons=false});
   var outer=new DockPanel();d.Content=outer;
+  Action fit=delegate{
+   var area=WorkArea(d);
+   d.MaxHeight=Math.Max(260,area.Height-20);
+   d.Width=Math.Min(880,Math.Max(320,area.Width-16));d.Height=Math.Min(620,d.MaxHeight);
+   double scale=Math.Min(1,Math.Min(d.Width/864,d.Height/520));
+   outer.LayoutTransform=new ScaleTransform(scale,scale);
+  };
+  TrackArea(d,fit);
   var bar=new DockPanel{Height=46,Background=ColorOf("#26000000")};
   DockPanel.SetDock(bar,Dock.Top);outer.Children.Add(bar);
   var close=new Button{Content="\uE8BB",Tag="close",ToolTip="Закрыть",Style=(Style)w.Resources["FrameButton"],Margin=new Thickness(0,0,8,0)};
@@ -245,7 +253,8 @@ partial class PointX {
   }
   paint();
   var gradient=Switch(look,"Градиентный фон",draft.Gradient);
-  gradient.Margin=new Thickness(0,4,0,4);gradient.Click+=delegate{draft.Gradient=gradient.IsChecked==true;preview();};
+  gradient.Margin=new Thickness(0,4,0,4);RoutedEventHandler gradientChanged=delegate{draft.Gradient=gradient.IsChecked==true;preview();};
+  gradient.Checked+=gradientChanged;gradient.Unchecked+=gradientChanged;
   var effects=new StackPanel{Orientation=Orientation.Horizontal};
   look.Children.Add(effects);
   var motion=Switch(effects,"Анимация окон",draft.Motion);
@@ -275,7 +284,19 @@ partial class PointX {
    if(active>=0&&!buttons[active].IsMouseOver){listen(-1);}
   };
   system.Children.Add(Caption("Система",21));
-  var startup=Switch(system,"Запускать PointX при входе в Windows",StartupOn());
+  string original=null;
+  bool canRead=true;
+  try{original=ReadStartup();}catch(Exception){canRead=false;}
+  var startup=Switch(system,"Запускать PointX при входе в Windows",original!=null);
+  startup.IsEnabled=canRead;
+  CheckBox moveStartup=null;
+  if(!canRead)system.Children.Add(Caption("Не удалось прочитать параметры автозапуска Windows.",13));
+  if(original!=null&&!String.Equals(original,StartupCommand(),StringComparison.OrdinalIgnoreCase)){
+   system.Children.Add(Caption("Для автозапуска выбрана другая копия. Путь к файлу\n"+(StartupPath(original)??original),13));
+   moveStartup=Switch(system,"Перенести автозапуск на эту копию",false);
+   startup.Unchecked+=delegate{moveStartup.IsEnabled=false;};
+   startup.Checked+=delegate{moveStartup.IsEnabled=true;};
+  }
   system.Children.Add(Caption("Программа откроется без запуска кликов. По умолчанию выключено.",13));
   var autoMin=Switch(system,"Сворачивать при обычном запуске кликов",draft.MinimizeOnPlay);
   system.Children.Add(Caption("При запуске по часам окно всегда остаётся в текущем состоянии.",13));
@@ -297,6 +318,7 @@ partial class PointX {
     draft.SmoothSwitches=smooth.IsChecked==true;draft.Motion=motion.IsChecked==true;draft.Opacity=SliderTarget(opacity);
     for(int i=0;i<4;i++){
      if(!RegisterHotKey(handle,7+i,(uint)(0x4000|(draft.Keys[i]>>8)),(uint)(draft.Keys[i]&255))){
+      if(i!=2&&draft.Keys[i]==settings.Keys[i]&&!bound[i])continue;
       show(0);listen(i);warn(KeyName(draft.Keys[i])+" занята в Windows. Нажмите другую клавишу или Esc.");return;
      }
     }
@@ -304,11 +326,13 @@ partial class PointX {
     Directory.CreateDirectory(folder);
     string temp=config+"."+Guid.NewGuid().ToString("N")+".tmp";
     File.WriteAllText(temp,json.Serialize(draft));
-    bool previous=StartupOn();
-    bool change=!testing&&previous!=(startup.IsChecked==true);
-    if(change)SetStartup(!previous);
-    try{if(File.Exists(config))File.Replace(temp,config,null);else File.Move(temp,config);}
-    catch{if(change)SetStartup(previous);throw;}
+    string next=startup.IsChecked!=true?null:moveStartup!=null&&moveStartup.IsChecked!=true?original:StartupCommand();
+    bool change=canRead&&!testing&&!String.Equals(original,next,StringComparison.OrdinalIgnoreCase);
+    try{
+     if(change)WriteStartup(next);
+     try{if(File.Exists(config))File.Replace(temp,config,null);else File.Move(temp,config);}
+     catch{if(change)WriteStartup(original);throw;}
+    }finally{if(File.Exists(temp))File.Delete(temp);}
     settings=draft;d.Close();
    }catch(Exception ex){warn(ex.Message);}
    finally{Unbind();}

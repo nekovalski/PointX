@@ -13,17 +13,20 @@ using Microsoft.Win32;
 
 partial class PointX {
  const string runKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
- static bool StartupOn(){
-  if(testing)return false;
-  using(var key=Registry.CurrentUser.OpenSubKey(runKey)){
-   var entry=key==null?null:key.GetValue("PointX") as string;
-   return string.Equals(entry,"\""+typeof(PointX).Assembly.Location+"\" --startup",StringComparison.OrdinalIgnoreCase);
-  }
+ static string ReadStartup(){
+  if(testing)return null;
+  using(var key=Registry.CurrentUser.OpenSubKey(runKey))return key==null?null:key.GetValue("PointX") as string;
  }
- static void SetStartup(bool on){
+ static string StartupPath(string entry){
+  const string suffix="\" --startup";
+  return entry!=null&&entry.StartsWith("\"")&&entry.Length>suffix.Length+1&&entry.EndsWith(suffix,StringComparison.OrdinalIgnoreCase)
+   ?entry.Substring(1,entry.Length-1-suffix.Length):null;
+ }
+ static string StartupCommand(){return "\""+typeof(PointX).Assembly.Location+"\" --startup";}
+ static void WriteStartup(string entry){
   using(var key=Registry.CurrentUser.CreateSubKey(runKey)){
-   if(on)key.SetValue("PointX","\""+typeof(PointX).Assembly.Location+"\" --startup");
-   else key.DeleteValue("PointX",false);
+   if(entry==null)key.DeleteValue("PointX",false);
+   else key.SetValue("PointX",entry);
   }
  }
  static string statsPath=Path.Combine(folder,"statistics.txt");
@@ -39,10 +42,35 @@ partial class PointX {
   Find<TextBlock>("Stats").Text=text;
   SetTrayTip(runningAt.HasValue?"PointX  •  Старт "+runningAt.Value.ToString("dd.MM HH:mm:ss"):"PointX  •  "+text.Substring(0,Math.Min(48,text.Length)));
  }
+ // Only the UI thread reads the counters. A single writer coalesces queued snapshots.
+ static readonly object statsLock=new object();
+ static Task statsWriter;
+ static string pendingStats;
  static void SaveStats(){
   if(testing)return;
-  try{Directory.CreateDirectory(folder);AtomicWrite(statsPath,allClicks.ToString()+Environment.NewLine+(allMs+activeTime.ElapsedMilliseconds).ToString());}
-  catch(Exception e){Say("Статистика не сохранена. "+e.Message);}
+  lock(statsLock){
+   pendingStats=allClicks.ToString()+Environment.NewLine+(allMs+activeTime.ElapsedMilliseconds).ToString();
+   if(statsWriter==null)statsWriter=Task.Run((Action)WriteStats);
+  }
+ }
+ static void WriteStats(){
+  while(true){
+   string snapshot;
+   lock(statsLock){
+    snapshot=pendingStats;pendingStats=null;
+    if(snapshot==null){statsWriter=null;return;}
+   }
+   try{Directory.CreateDirectory(folder);AtomicWrite(statsPath,snapshot);}
+   catch(Exception e){
+    string message="Статистика не сохранена. "+e.Message;
+    if(!closing)w.Dispatcher.BeginInvoke(new Action(()=>Say(message)));
+   }
+  }
+ }
+ static void FlushStats(){
+  Task writer;
+  lock(statsLock)writer=statsWriter;
+  if(writer!=null)writer.Wait(500);
  }
  static void FinishStats(){
   if(!activeTime.IsRunning)return;
@@ -101,7 +129,7 @@ partial class PointX {
   }
  }
  static void TimingLabel(){
-  Btn("Timing").ToolTip=scheduled?ClockMode()+" в "+clockText+"   •   "+Hot(1)+" для ожидания":"Автоостановка и запуск по часам";
+  Btn("Timing").ToolTip=scheduled?ClockMode()+" в "+clockText+"   •   "+(Shortcut(1)==""?"«Запустить»":Hot(1))+" для ожидания":"Автоостановка и запуск по часам";
   Btn("Timing").Content=scheduled?"◷  "+clockText:seconds>0?"◷  "+Duration(seconds*1000L):"◷   Таймер";
   Box("Wait").IsEnabled=!scheduled;Box("Loops").IsEnabled=!scheduled;
   Box("Loops").ToolTip=scheduled?"Циклы запуска по часам задаются в таймере":null;
@@ -115,7 +143,8 @@ partial class PointX {
   var x=new Button{Content="\uE8BB",Tag="close",Style=(Style)w.Resources["FrameButton"],Margin=new Thickness(6)};
   x.Click+=delegate{d.Close();};DockPanel.SetDock(x,Dock.Right);bar.Children.Add(x);
   var name=Caption(title,17);name.Margin=new Thickness(22,0,0,0);bar.Children.Add(name);
-  body=new StackPanel{Margin=new Thickness(22,12,22,18)};wrap.Children.Add(body);return d;
+  body=new StackPanel{Margin=new Thickness(22,12,22,18)};var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+  wrap.Children.Add(scroll);FitPopup(d,scroll);return d;
  }
  static void TimingDialog(){
   ready=false;StackPanel body;var d=Popup("Таймер и расписание",485,out body);
@@ -142,13 +171,21 @@ partial class PointX {
   use.Checked+=delegate{update();};use.Unchecked+=delegate{update();};
   single.Checked+=delegate{update();};single.Unchecked+=delegate{update();};
   repeat.TextChanged+=delegate{update();};clock.TextChanged+=delegate{update();};update();
-  body.Children.Add(Caption("После применения нажмите «Запустить» или "+Hot(1)+". Время задаёт начало работы. Кликайте вне окна PointX. Отмена — "+Hot(2)+".",13));
+  body.Children.Add(Caption("После применения нажмите «Запустить»"+(Shortcut(1)==""?"":" или "+Hot(1))+". Время задаёт начало работы. Кликайте вне окна PointX. Отмена — "+Hot(2)+".",13));
   var apply=ActionButton("Применить",delegate{
    try{
     bool timed=use.IsChecked==true;
     if(timed)preview=NextTime(clock.Text,DateTime.Now);
-    int cycles=timed&&single.IsChecked!=true?Num(repeat.Text,0,1000000,"Циклы по часам"):0;
-    seconds=Num(duration.Text,0,86400,"Автоостановка");
+    int cycles=clockLoops;
+    if(timed){
+     if(single.IsChecked!=true)cycles=Num(repeat.Text,0,1000000,"Циклы по часам");
+     else{
+      int existing;
+      if(int.TryParse(repeat.Text,out existing)&&existing>=0&&existing<=1000000)cycles=existing;
+      else if(!scheduled)cycles=mainLoops;
+     }
+    }
+    if(!timed||single.IsChecked!=true)seconds=Num(duration.Text,0,86400,"Автоостановка");
     clockLoops=cycles;
     planned=timed?preview:null;scheduled=timed;oneClick=single.IsChecked==true;if(timed)clockText=clock.Text.Trim();
     d.Close();
@@ -156,7 +193,7 @@ partial class PointX {
   });apply.Background=(Brush)w.Resources["Accent"];body.Children.Add(apply);
   if(extraTest)d.Loaded+=delegate{d.Dispatcher.BeginInvoke(new Action(()=>{VerifySwitch(use);VerifySwitch(single);use.IsChecked=true;clock.Text="20:31";if(dialogTest>=0){single.IsChecked=dialogTest==0;if(dialogTest==2)repeat.Text="3";}apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}));};
   d.ShowDialog();ready=Btn("Run").IsEnabled;TimingLabel();
-  if(scheduled)Say(ClockMode()+" в "+clockText+"   •   Нажмите "+Hot(1)+" для ожидания");
+  if(scheduled)Say(ClockMode()+" в "+clockText+"   •   Нажмите "+(Shortcut(1)==""?"«Запустить»":Hot(1))+" для ожидания");
  }
  static Window lab;
  static Border pad;
@@ -165,7 +202,7 @@ partial class PointX {
  static int hits;
  static Stopwatch labTime=new Stopwatch();
  static void OpenLab(){
-  if(!ready)return;
+  if(!ready){Say("Для теста настройте доступную клавишу остановки.");return;}
   StackPanel body;lab=Popup("Тестовая площадка",570,out body);
   body.Children.Add(Caption("Точка "+(list.SelectedIndex+1)+"   •   "+names[current.Key]+" кнопка   •   "+current.Delay+" мс   •   удержание "+current.Hold+" мс",15));
   body.Children.Add(Caption("Старт проверяет выбранную точку на этой мишени в течение 5 секунд. Положение курсора изменится. Можно также нажимать вручную. Тест не меняет общую статистику.",13));
@@ -180,7 +217,7 @@ partial class PointX {
   pad.MouseUp+=(o,e)=>{pad.Background=(Brush)w.Resources["Selection"];e.Handled=true;};
   body.Children.Add(pad);
   labInfo=Caption("Ожидание запуска",13);body.Children.Add(labInfo);
-  labRun=ActionButton("▶   Проверить   "+Hot(1),Start);labRun.Background=(Brush)w.Resources["Accent"];body.Children.Add(labRun);
+  labRun=ActionButton("▶   Проверить   "+Shortcut(1),Start);labRun.Background=(Brush)w.Resources["Accent"];body.Children.Add(labRun);
   lab.Closing+=(o,e)=>{if(!closing&&job!=null){e.Cancel=true;Stop();}};
   lab.Deactivated+=delegate{if(job!=null)Stop();};
   if(extraTest)lab.Loaded+=async delegate{
@@ -260,6 +297,9 @@ partial class PointX {
      if(i==3)RestoreMain();
     }
     settings.MinimizeOnPlay=false;
+    dialogTest=2;TimingDialog();Require(clockLoops==3,"initial repeat count");
+    dialogTest=0;TimingDialog();Require(oneClick&&clockLoops==3,"single reset repeat count");
+    dialogTest=1;TimingDialog();Require(!oneClick&&clockLoops==3,"repeat after single");
     for(int mode=0;mode<4;mode++){
      dialogTest=mode;scheduled=false;current.Count="2";Box("Loops").Text=mode==1?"1":"0";
      TimingDialog();ready=true;planned=DateTime.Now.AddMilliseconds(120);

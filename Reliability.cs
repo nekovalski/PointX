@@ -98,15 +98,20 @@ partial class PointX {
  static Mutex instance;
  static EventWaitHandle activate;
  static RegisteredWaitHandle activation;
- static bool SingleInstance(){
+ static bool SingleInstance(string file){
   bool created;
   instance=new Mutex(false,@"Local\PointX.Main.07",out created);
   activate=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\PointX.Show.07");
-  if(!created){activate.Set();return false;}
+  if(!created){
+   if(file==null)activate.Set();
+   else if(!ForwardProfile(file)){activate.Set();Environment.ExitCode=2;}
+   return false;
+  }
   return true;
  }
  static void ListenForInstance(){
   if(activate==null)return;
+  Task.Run((Func<Task>)ReceiveProfiles);
   activation=ThreadPool.RegisterWaitForSingleObject(activate,delegate(object state,bool timeout){
    w.Dispatcher.BeginInvoke(new Action(delegate{
     if(closing)return;
@@ -116,17 +121,16 @@ partial class PointX {
    }));
   },null,Timeout.Infinite,false);
  }
+ static bool IsUpgrade(string path,string here){
+  if(String.IsNullOrEmpty(path)||!String.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(here),StringComparison.OrdinalIgnoreCase))return false;
+  string previous=Path.GetFileNameWithoutExtension(path),next=Path.GetFileNameWithoutExtension(here);
+  Version a,b;
+  return previous.StartsWith("PointX-",StringComparison.OrdinalIgnoreCase)&&next.StartsWith("PointX-",StringComparison.OrdinalIgnoreCase)
+   &&Version.TryParse(previous.Substring(7),out a)&&Version.TryParse(next.Substring(7),out b)&&b>a;
+ }
  static void RefreshStartup(){
   try{
-   using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runKey)){
-    var entry=key==null?null:key.GetValue("PointX") as string;
-    if(entry==null||!entry.EndsWith("\" --startup",StringComparison.OrdinalIgnoreCase))return;
-    var path=entry.Substring(0,entry.Length-10).Trim('"');
-    var here=typeof(PointX).Assembly.Location;
-    if(string.Equals(Path.GetDirectoryName(path),Path.GetDirectoryName(here),StringComparison.OrdinalIgnoreCase)
-      &&Path.GetFileName(path).StartsWith("PointX-",StringComparison.OrdinalIgnoreCase)
-      &&!string.Equals(path,here,StringComparison.OrdinalIgnoreCase))SetStartup(true);
-   }
+   if(IsUpgrade(StartupPath(ReadStartup()),typeof(PointX).Assembly.Location))WriteStartup(StartupCommand());
   }catch(Exception e){Say("Не удалось обновить автозапуск. "+e.Message);}
  }
  static void ValidateProfile(Profile a,bool loading=false){
@@ -170,6 +174,13 @@ partial class PointX {
    }
   }catch(Exception){}
  }
+ static bool NeedsGuard(Step step){
+  int hold;return int.TryParse(step.Hold,out hold)&&hold>0&&hold<=3600000;
+ }
+ static async void WarmGuard(){
+  if(testing||closing||job!=null||guardStartup!=null&&!guardStartup.IsCompleted)return;
+  try{await EnsureGuard();}catch(Exception){/* Play retries and reports a failed handshake before any press. */}
+ }
  static Task guardStartup;
  static async Task EnsureGuard(CancellationToken token=default(CancellationToken)){
   if(testing&&!testGuard)return;
@@ -210,9 +221,20 @@ partial class PointX {
   var file=Path.Combine(dir,"profile.json");
   try{
    ready=true;
+   Require(placeholder&&!Btn("Copy").IsEnabled,"empty point must not be copied");
    Box("Delay").Text="25";Capture();
    Require(p.Steps.Count==1&&current.X!=""&&current.Delay=="25","F7");
    report.Add("F7 after delay: one valid point");
+   var first=list.Items[0];
+   Capture();Require(list.Items[0]==first,"F7 rebuilt an existing row");
+   list.SelectedIndex=-1;
+   Require(list.SelectedIndex==1&&current==p.Steps[1],"route selection lost");
+   DeletePoint();Require(p.Steps.Count==1&&current==p.Steps[0],"delete after deselect");
+   Check("Vary").IsChecked=true;Require(current.Vary,"vary toggle");
+   Check("Vary").IsChecked=false;Require(!current.Vary,"vary toggle off");
+   Require(IsUpgrade("PointX-0.8.8.exe","PointX-0.8.9.exe")&&!IsUpgrade("PointX-1.0.0.exe","PointX-0.8.9.exe"),"startup upgrade");
+   Require(StartupPath(StartupCommand())==typeof(PointX).Assembly.Location,"startup entry");
+   report.Add("Selection, row reuse, switch state and startup paths passed");
    var now=new DateTime(2026,12,13,20,31,0);
    Require(NextTime("20:31",now.AddMilliseconds(830))==now,"exact second");
    Require(NextTime("20:31",now.AddSeconds(1))==now.AddDays(1),"next day");
@@ -231,6 +253,10 @@ partial class PointX {
     Require(simulated.Count==41,"timing");
     report.Add("40 x 1 ms: "+sw.Elapsed.TotalMilliseconds.ToString("F2")+" ms");
    }
+   scheduled=true;oneClick=true;planned=DateTime.Now.AddMilliseconds(30);
+   current.Delay="";current.Count="";simulated.Clear();await Play();
+   Require(simulated.Count==1,"unused fields block a single click");
+   current.Delay="1";current.Count="41";
    scheduled=true;planned=DateTime.Now.AddSeconds(-5);simulated.Clear();
    await Play();Require(simulated.Count==0&&job==null,"expired clock");
    lab=new Window();labRun=new System.Windows.Controls.Button();labInfo=new System.Windows.Controls.TextBlock();

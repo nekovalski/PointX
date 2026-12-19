@@ -105,19 +105,29 @@ partial class PointX {
   Btn("Run").SetResourceReference(Button.BackgroundProperty,"Accent");Select();Animate((FrameworkElement)w.Content);
  }
  static void Unbind(){for(int i=0;i<4;i++)UnregisterHotKey(handle,7+i);}
+ static readonly bool[] bound=new bool[4];
+ static string Shortcut(int index){return testing||bound[index]?Hot(index):"";}
  static bool Bind(){
   Unbind();ready=false;
-  Find<TextBlock>("Hint").Text="Наведите курсор и нажмите "+Hot(0)+", чтобы добавить точку";
-  Find<TextBlock>("StopHint").Text=Hot(2)+"   Стоп";
-  RunCaption(false);
-  Btn("Record").Content="●   Запись"+(Hot(3).Length<7?"   "+Hot(3):"");Btn("Record").ToolTip="Запись кликов   "+Hot(3);
-  foreach(string id in new[]{"Run","Record","Mini"})Btn(id).IsEnabled=false;
-  if(testing)return false;
-  for(int i=0;i<4;i++)if(!RegisterHotKey(handle,7+i,(uint)(0x4000|(settings.Keys[i]>>8)),(uint)(settings.Keys[i]&255))){
-   Unbind();Say(Hot(i)+" занята. Закройте другую копию и примените настройки или смените клавишу.");return false;
+  var unavailable=new List<string>();
+  for(int i=0;i<4;i++){
+   bound[i]=!testing&&RegisterHotKey(handle,7+i,(uint)(0x4000|(settings.Keys[i]>>8)),(uint)(settings.Keys[i]&255));
+   if(!bound[i])unavailable.Add(Hot(i));
   }
-  foreach(string id in new[]{"Run","Record","Mini"})Btn(id).IsEnabled=true;
-  ready=true;Say("Готов к настройке");return true;
+  ready=bound[2];
+  foreach(string id in new[]{"Run","Record","Mini","Lab"})Btn(id).IsEnabled=ready;
+  Find<TextBlock>("Hint").Text=Shortcut(0)==""?"Используйте «Добавить точку» или смените "+Hot(0)+" в настройках.":"Наведите курсор и нажмите "+Hot(0)+", чтобы добавить точку";
+  Find<TextBlock>("StopHint").Text=Shortcut(2)==""?"Стоп недоступен":Hot(2)+"   Стоп";
+  RunCaption(false);
+  var key=Shortcut(3);
+  Btn("Record").Content="●   Запись"+(key.Length>0&&key.Length<7?"   "+key:"");
+  Btn("Record").ToolTip=key==""?"Запись кнопкой. Остановка — "+Hot(2):"Запись кликов   "+key;
+  if(!testing){
+   if(!ready)Say("Назначьте свободную клавишу остановки вместо "+Hot(2)+" в настройках.");
+   else if(unavailable.Count>0)Say("Недоступны клавиши "+String.Join(", ",unavailable)+". Можно использовать кнопки.");
+   else Say("Готов к настройке");
+  }
+  return ready;
  }
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
  static Window PanelWindow(string title,int width){
@@ -177,8 +187,7 @@ partial class PointX {
  }
  static bool OverMini(XY point){
   if(mini==null||!mini.IsVisible)return false;
-  Point local=mini.PointFromScreen(new Point(point.x,point.y));
-  return local.X>=0&&local.Y>=0&&local.X<mini.ActualWidth&&local.Y<mini.ActualHeight;
+  return WindowFromPoint(point)==new WindowInteropHelper(mini).Handle;
  }
  static void Busy(bool busy){
   UpdateTrayMenu();
@@ -225,7 +234,7 @@ partial class PointX {
   }
   if(code==0&&recording&&(m==513||m==516||m==519)&&(Marshal.ReadInt32(data,12)&1)==0){
    var pt=new XY{x=Marshal.ReadInt32(data),y=Marshal.ReadInt32(data,4)};
-   if((trayPopup==null||WindowFromPoint(pt)!=new WindowInteropHelper(trayPopup).Handle)&&!OverMini(pt)&&(m!=516||settings.RecordRight)&&(m!=519||settings.RecordMiddle)){
+   if((trayPopup==null||WindowFromPoint(pt)!=new WindowInteropHelper(trayPopup).Handle)&&!OverMini(pt)&&!OverTrayIcon(pt)&&(m!=516||settings.RecordRight)&&(m!=519||settings.RecordMiddle)){
     uint time=unchecked((uint)Marshal.ReadInt32(data,16));
     Append(pt,m==513?0:m==516?1:2,time);
     Say("●  Запись   •   "+tape.Count+"   •   "+Hot(2)+" Стоп");
@@ -259,8 +268,7 @@ partial class PointX {
   recording=false;UnhookWindowsHookEx(hook);
   for(int key=0;key<3;key++)EndPress(key,unchecked((uint)Environment.TickCount));
   if(tape.Count>0){
-   if(placeholder)p.Steps.Clear();placeholder=false;
-   p.Steps.AddRange(tape);Refresh(p.Steps.Count-1);
+   AppendSteps(tape);
   }
   Busy(false);Say("Записано кликов   •   "+tape.Count);tape.Clear();
   if(restore&&!closing)w.Dispatcher.BeginInvoke(new Action(()=>{if(!closing&&mini!=null&&!recording&&job==null){CloseRecorder();}}));
@@ -269,8 +277,13 @@ partial class PointX {
   Theme();
   Btn("Record").Click+=delegate{Record();};Btn("Mini").Click+=delegate{Mini();};Btn("Prefs").Click+=delegate{Preferences();};
   Btn("Record").ToolTip="Добавляет клики и паузы в конец маршрута. Для завершения нажмите клавишу остановки.";
-  Check("Marks").Click+=delegate{Draw();};
-  Check("Vary").Click+=delegate{current.Vary=Check("Vary").IsChecked==true;Label(list.SelectedIndex);};
+  RoutedEventHandler marksChanged=delegate{Draw();};
+  Check("Marks").Checked+=marksChanged;Check("Marks").Unchecked+=marksChanged;
+  RoutedEventHandler varyChanged=delegate{
+   if(loading||!Selected(list.SelectedIndex))return;
+   current.Vary=Check("Vary").IsChecked==true;Label(list.SelectedIndex);
+  };
+  Check("Vary").Checked+=varyChanged;Check("Vary").Unchecked+=varyChanged;
   w.SourceInitialized+=delegate{
    handle=new WindowInteropHelper(w).Handle;
    taskbarReady=RegisterWindowMessage("TaskbarCreated");
@@ -419,6 +432,11 @@ partial class PointX {
     Btn("FrameMax").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     await System.Threading.Tasks.Task.Delay(300);
     if(w.WindowState!=(k==0?WindowState.Maximized:WindowState.Normal)){app.Shutdown(61+k);return;}
+   }
+   foreach(var size in new[]{new Size(680,390),new Size(900,450),new Size(1030,720)}){
+    w.Width=size.Width;w.Height=size.Height;w.UpdateLayout();
+    await System.Threading.Tasks.Task.Delay(70);
+    if(list.ActualHeight<50||Btn("Run").TranslatePoint(new Point(0,Btn("Run").ActualHeight),w).Y>w.ActualHeight){app.Shutdown(113);return;}
    }
    ready=true;Box("Wait").Text="0";Box("Loops").Text="0";Box("Delay").Text="20";
    current.Follow=true;
