@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PointX — бесплатный автокликер для Windows</title>
+<meta name="description" content="PointX — бесплатный автокликер для ПК с несколькими точками, записью действий мыши и таймером. Попробуйте маршрут и тест CPS прямо на сайте.">
+<meta property="og:image" content="https://nekovalski.github.io/PointX/screenshots/route.png">
+<meta property="og:title" content="PointX · Автокликер для Windows">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="site.css">
+<script defer src="site.js"></script>
+</head>
+<body id="top">
+<header><a class="logo" href="#top"><img src="logo.png" width="36" height="36" alt="">PointX</a>
+<nav><a href="#features"><span lang="ru">Возможности</span><span lang="en">Features</span></a><a href="#test"><span lang="ru">Тест CPS</span><span lang="en">CPS test</span></a><a href="#updates"><span lang="ru">Обновления</span><span lang="en">Updates</span></a><a href="#faq">FAQ</a></nav>
+<div class="row"><button id="lang">EN</button><a href="https://github.com/nekovalski/PointX">GitHub ↗</a></div>
+</header>
+<main>
+<section class="hero">
+<div>
+<a class="badge" href="#updates"><i></i> PointX 0.8.9 <b>·</b> <span lang="ru">Что нового</span><span lang="en">Release notes</span> ↗</a>
+<h1><span lang="ru">Клики по твоим<br><em>правилам.</em></span><span lang="en">Clicks on<br><em>your terms</em></span></h1>
+<p><span lang="ru">Бесплатный автокликер для Windows. Расставь точки, задай паузы и запусти весь маршрут одной клавишей.</span><span lang="en">A free auto clicker for Windows. Place points, set pauses and run your entire route with one key.</span></p>
+<a class="cta" href="https://github.com/nekovalski/PointX/releases/latest/download/PointX.exe"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg><span lang="ru">Скачать PointX</span><span lang="en">Download PointX</span></a>
+<small>Windows · .exe · <span lang="ru">Без установки</span><span lang="en">Portable</span> · GPL-3.0</small>
+</div>
+<div class="demo">
+<div class="bar"><strong><i></i> <span lang="ru">Маршрут</span><span lang="en">Route</span> <output id="count">4</output></strong><button id="reset">↺ <span lang="ru">Сбросить</span><span lang="en">Reset</span></button></div>
+<svg id="map" viewBox="0 0 500 300" role="group" aria-label="PointX demo">
+<path id="path" stroke="#ad95ff" stroke-width="2" stroke-dasharray="6 7" fill="none"/>
+<g id="nodes"></g>
+<g id="pointer"><path d="M0 0 6 34 14 24 23 40 30 36 21 21 34 19Z" fill="white" stroke="#181328" stroke-width="2"/></g>
+</svg>
+<div class="bar"><span><span lang="ru">Нажми на поле, чтобы добавить точку</span><span lang="en">Tap the grid to add a point</span></span><button id="play"></button></div>
+</div>
+</section>
+<div class="keys"><div><kbd>F7</kbd><span lang="ru">Добавить точку</span><span lang="en">Add point</span></div><div><kbd>F8</kbd><span lang="ru">Запустить</span><span lang="en">Start</span></div><div><kbd>F9</kbd><span lang="ru">Остановить</span><span lang="en">Stop</span></div><div><kbd>F6</kbd><span lang="ru">Записать</span><span lang="en">Record</span></div></div>
+<section id="features">
+<h2><span lang="ru">Как устроен PointX</span><span lang="en">Inside PointX</span></h2>
+<div class="gallery"><div id="tabs"><button data-img="route" aria-pressed="true"><span lang="ru">Несколько точек</span><span lang="en">Multiple points</span><small><span lang="ru">У каждой точки своя кнопка мыши, пауза и длительность удержания. Можно кликать и вслед за курсором.</span><span lang="en">Choose a button, delay and hold time per point, or follow the cursor.</span></small></button>
+<button data-img="keys" aria-pressed="false"><span lang="ru">Запись и клавиши</span><span lang="en">Recording and hotkeys</span><small><span lang="ru">F6 записывает клики с реальными паузами. Назначь свои клавиши и сохрани маршрут в профиль.</span><span lang="en">F6 records clicks with their timing. Customize hotkeys and save routes as profiles.</span></small></button>
+<button data-img="timer" aria-pressed="false"><span lang="ru">Таймер</span><span lang="en">Timer</span><small><span lang="ru">Запланируй старт по местному времени. Заверши маршрут по таймеру или лимиту кликов.</span><span lang="en">Schedule a local start time. Stop after a time or click limit.</span></small></button>
+<button data-img="themes" aria-pressed="false"><span lang="ru">Оформление</span><span lang="en">Appearance</span><small><span lang="ru">Выбирай из 15 тем, меняй акцент и скорость анимаций.</span><span lang="en">Pick from 15 themes, adjust the accent color and transition speed.</span></small></button>
+<button data-img="compact" aria-pressed="false"><span lang="ru">Компактный режим</span><span lang="en">Compact layout</span><small><span lang="ru">На маленьких экранах отступы уменьшаются. Для быстрого управления есть мини-панель.</span><span lang="en">Spacing adapts to small screens. Use the mini panel for quick controls.</span></small></button>
+<button data-img="practice" aria-pressed="false"><span lang="ru">Тестовая площадка</span><span lang="en">Practice area</span><small><span lang="ru">Проверь выбранную точку на мишени приложения за пять секунд.</span><span lang="en">Test your selected point on the in-app target in five seconds.</span></small></button></div>
+<figure><img id="shot" src="screenshots/route.png" alt="PointX" loading="lazy"></figure></div>
+</section>
+<section id="test"><div><h2><span lang="ru">Сколько кликов<br>за 5 секунд?</span><span lang="en">How many clicks<br>in 5 seconds?</span></h2><p><span lang="ru">Жми на мишень. Первый клик запускает отсчёт.</span><span lang="en">Click the target. Your first click starts the timer.</span></p><small><span lang="ru">Личный рекорд</span><span lang="en">Personal best</span> · <output id="best">0</output> CPS</small></div>
+<button id="target"><strong id="score">◎</strong><span id="hint"></span><progress max="5" value="0"></progress></button></section>
+<section id="updates"><h2><span lang="ru">Обновления</span><span lang="en">Updates</span></h2>
+<a href="https://github.com/nekovalski/PointX/releases/tag/v0.8.9"><b>0.8.9</b><span lang="ru">Адаптация под масштаб Windows, ускорение длинных маршрутов и исправления таймера</span><span lang="en">Windows display scaling, faster editing of long routes and timer fixes</span> ↗</a>
+<a href="https://github.com/nekovalski/PointX/releases/tag/v0.8.8"><b>0.8.8</b><span lang="ru">Первый релиз с записью кликов, профилями и расписанием</span><span lang="en">First release with recording, profiles and scheduling</span> ↗</a></section>
+<section id="faq"><h2>FAQ</h2>
+<details><summary><span lang="ru">Как начать?</span><span lang="en">How do I start?</span></summary><p><span lang="ru">Скачай и открой PointX.exe. Наведи курсор на цель вне окна и нажми F7. Запусти маршрут клавишей F8, останови через F9.</span><span lang="en">Download and open PointX.exe. Hover over a target outside the window and press F7. Start with F8 and stop with F9.</span></p></details>
+<details><summary><span lang="ru">Как повторять маршрут без конца?</span><span lang="en">How do I loop a route?</span></summary><p><span lang="ru">Укажи 0 в поле «Циклов». Проверь таймер и лимит кликов, если маршрут останавливается раньше времени.</span><span lang="en">Set cycles to 0. Check the timer and click limit if it stops early.</span></p></details>
+<details><summary><span lang="ru">Какие языки доступны?</span><span lang="en">Can I use English?</span></summary><p><span lang="ru">Релиз 0.8.9 на русском. В сборке 0.8.10 открой «Настройки → Система / Language» и выбери язык.</span><span lang="en">The 0.8.9 download is in Russian. In 0.8.10 builds open Настройки → Система / Language, select English and click Apply.</span></p></details>
+<details><summary><span lang="ru">Сколько стоит PointX?</span><span lang="en">Is PointX free?</span></summary><p><span lang="ru">Бесплатно, без подписок и рекламы. Исходный код доступен на GitHub по лицензии GPL-3.0.</span><span lang="en">Free, without subscriptions or ads. Source code is on GitHub under GPL-3.0.</span></p></details>
+<details><summary><span lang="ru">Как сообщить об ошибке?</span><span lang="en">How can I report a bug?</span></summary><p><span lang="ru">Открой <a href="https://github.com/nekovalski/PointX/issues">GitHub Issues</a>. Укажи версию Windows и шаги для повторения ошибки.</span><span lang="en">Open <a href="https://github.com/nekovalski/PointX/issues">GitHub Issues</a> and include your Windows version and steps to reproduce.</span></p></details>
+</section>
+<div class="end"><a class="cta" href="https://github.com/nekovalski/PointX/releases/latest/download/PointX.exe"><svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg><span lang="ru">Скачать PointX</span><span lang="en">Download PointX</span></a></div>
+</main>
+<footer><a class="logo" href="#top"><img src="logo.png" width="36" height="36" alt="">PointX</a><div class="row"><a href="https://t.me/pointxclick">Telegram</a><a href="https://www.tiktok.com/@pointxclick">TikTok</a><a href="https://github.com/nekovalski/PointX">GitHub</a></div></footer>
+</body></html>

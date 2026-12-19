@@ -12,6 +12,7 @@
 </p>
 <p align="center"><strong>0.8.9</strong> · C# · WPF · .NET Framework · <a href="LICENSE">GPL-3.0</a></p>
 <p align="center">
+  <a href="https://nekovalski.github.io/PointX/">Website</a> ·
   <a href="#start">Quick start</a> ·
   <a href="#route">Routes</a> ·
   <a href="#clock">Timer</a> ·
@@ -23,7 +24,7 @@
 
 PointX repeats clicks in the order you choose. A route can combine fixed screen coordinates with clicks that follow the cursor. Set the mouse button, click count, hold duration and interval separately for each point.
 
-The app currently uses Russian. This guide includes the Russian labels for key controls so you can find them on screen.
+The 0.8.9 download uses Russian. In 0.8.10 builds, open **Настройки → Система / Language**, choose **English** and click **Apply**.
 
 <details>
 <summary><strong>What's new in 0.8.9</strong></summary>
@@ -131,13 +132,13 @@ On Windows, you need the 64-bit .NET Framework 4.x with the C# compiler and WPF 
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-.\PointX-0.8.9.exe
+.\PointX-0.8.10.exe
 ```
 
 The script creates the executable in the source directory. To launch PointX with an existing profile, pass the path to your JSON file.
 
 ```powershell
-.\PointX-0.8.9.exe --profile ".\example.json"
+.\PointX-0.8.10.exe --profile ".\example.json"
 ```
 
 If PointX is already running, it receives the profile path and asks for confirmation before replacing unsaved changes or an active schedule. Stop playback or recording and close any dialogs first. Loading a profile never starts clicks automatically.
